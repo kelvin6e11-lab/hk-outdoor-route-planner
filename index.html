@@ -1149,7 +1149,7 @@
 
       function createHkLabels() {
         const l = L.tileLayer(
-          'https://mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/label/hk/tc/wgs84/{z}/{x}/{y}.png',
+          'https://mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/label/hk/tc/WGS84/{z}/{x}/{y}.png',
           { maxZoom: 18, opacity: 0.95, attribution: '&copy; 香港特別行政區政府地政總署' }
         );
         l.on('tileerror', () => {});
@@ -1157,7 +1157,7 @@
       }
 
       const hkTopoBase = L.tileLayer(
-        'https://mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/basemap/wgs84/{z}/{x}/{y}.png',
+        'https://mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/basemap/WGS84/{z}/{x}/{y}.png',
         { maxZoom: 18, attribution: '&copy; 香港特別行政區政府地政總署' }
       );
       hkTopoBase.on('tileerror', () => {});
