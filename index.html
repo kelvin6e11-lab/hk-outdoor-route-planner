@@ -36,6 +36,18 @@
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
+    /* AI Markdown Output */
+    .ai-md p { margin: 0.3em 0; line-height: 1.55; }
+    .ai-md p:first-child { margin-top: 0; }
+    .ai-md p:last-child { margin-bottom: 0; }
+    .ai-md ul, .ai-md ol { margin: 0.35em 0; padding-left: 1.25em; }
+    .ai-md ul { list-style: disc; }
+    .ai-md ol { list-style: decimal; }
+    .ai-md li { margin: 0.18em 0; line-height: 1.5; }
+    .ai-md h3, .ai-md h4 { font-weight: 800; color: #e2e8f0; margin: 0.55em 0 0.25em; font-size: 12px; }
+    .ai-md strong { color: #f8fafc; font-weight: 700; }
+    .ai-md code { background: rgba(15, 23, 42, 0.85); border: 1px solid #334155; padding: 0.05em 0.35em; border-radius: 5px; font-size: 10.5px; color: #a5f3fc; }
+
     /* Leaflet Dark Theme Overrides */
     .leaflet-container {
       background: #0a1220;
@@ -319,9 +331,14 @@
             香港戶外活動整合規劃系統
           </h1>
         </div>
-        <button id="btn-close-sidebar" type="button" class="p-2 text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition" title="收合側欄" aria-label="收合側欄">
-          <i class="fa-solid fa-angles-left text-sm"></i>
-        </button>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-sidebar-ai" type="button" class="px-2.5 py-1.5 rounded-lg bg-violet-500/20 hover:bg-violet-500/35 border border-violet-400/60 text-violet-200 font-extrabold text-[11px] transition flex items-center gap-1" title="開啟 Gemini AI 戶外規劃助手">
+            <i class="fa-solid fa-wand-magic-sparkles text-violet-300"></i><span>AI</span>
+          </button>
+          <button id="btn-close-sidebar" type="button" class="p-2 text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition" title="收合側欄" aria-label="收合側欄">
+            <i class="fa-solid fa-angles-left text-sm"></i>
+          </button>
+        </div>
       </div>
 
       <!-- Dynamic Plan Switcher (add / delete / reorder via 計劃管理) -->
@@ -539,7 +556,7 @@
   <main class="flex-1 h-full w-full flex flex-col relative overflow-hidden">
 
     <!-- Top Floating Focus Bar + Day Bar + Editor Bars -->
-    <div class="fixed md:absolute top-3 left-1/2 -translate-x-1/2 z-[900] flex flex-col items-center gap-1.5 max-w-[94vw]">
+    <div class="fixed md:absolute top-3 left-1/2 -translate-x-1/2 z-[900] flex flex-col items-center gap-1.5 max-w-[94vw] md:max-w-[96%]">
       <div class="bg-slate-900/94 backdrop-blur-md border border-slate-700/80 p-1 rounded-xl shadow-2xl flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full">
         <div id="focus-bar" class="flex items-center gap-1"></div>
         <div class="w-px h-5 bg-slate-700 mx-0.5 shrink-0"></div>
@@ -557,6 +574,9 @@
         </button>
         <button type="button" id="btn-label-mode" class="whitespace-nowrap px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold transition shrink-0">
           🏷️ 標籤：精簡
+        </button>
+        <button type="button" id="btn-toggle-ai" class="whitespace-nowrap px-2.5 py-1 rounded-lg bg-violet-500/25 hover:bg-violet-500/40 border border-violet-400/70 text-violet-200 text-[11px] font-extrabold shadow transition shrink-0" title="開啟 Gemini AI 聊天、生成及檢查計劃">
+          ✨ AI 助手
         </button>
       </div>
 
@@ -677,6 +697,129 @@
       <div id="plan-modal-body" class="flex-1 overflow-y-auto custom-scroll p-4 space-y-3 text-[11px]"></div>
     </div>
   </div>
+
+  <!-- Gemini AI Assistant Drawer (聊天助手 / 生成新計劃 / 檢查現有計劃) -->
+  <aside id="ai-drawer" class="hidden fixed lg:static inset-y-0 right-0 z-[1500] w-[96vw] max-w-[420px] lg:w-[390px] xl:w-[410px] shrink-0 h-full bg-slate-900 border-l border-violet-500/40 shadow-2xl flex flex-col">
+    <!-- Drawer Header -->
+    <div class="px-3.5 py-2.5 bg-slate-950/95 border-b border-slate-800 shrink-0 space-y-2">
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="text-sm font-extrabold text-white flex items-center gap-1.5">
+              <i class="fa-solid fa-wand-magic-sparkles text-violet-400"></i>Gemini AI 戶外助手
+            </span>
+            <span id="ai-key-badge" class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 truncate max-w-[130px]">未設金鑰</span>
+          </div>
+          <div class="text-[10.5px] text-slate-400 mt-0.5 truncate">目前參考計劃：<span id="ai-plan-pill" class="text-emerald-300 font-bold">--</span></div>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" id="btn-ai-settings" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-[11px] font-bold transition" title="設定 Gemini API 金鑰與模型">
+            <i class="fa-solid fa-gear"></i>
+          </button>
+          <button type="button" id="btn-ai-close" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition" title="關閉 AI 助手" aria-label="關閉 AI 助手">
+            <i class="fa-solid fa-xmark text-sm"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Collapsible API Key & Model Settings -->
+      <div id="ai-settings-panel" class="hidden rounded-xl bg-slate-900 border border-violet-500/40 p-2.5 space-y-2 text-[11px]">
+        <div class="text-[10.5px] text-slate-300 leading-relaxed">
+          前往 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-violet-300 underline hover:text-violet-200 font-bold">Google AI Studio</a> 免費取得 Gemini API 金鑰並貼上。金鑰<strong>只存於你的瀏覽器本機</strong>，不會上傳或寫入匯出檔案。
+        </div>
+        <div class="flex items-center gap-1">
+          <input type="password" id="ai-api-key" autocomplete="off" spellcheck="false" placeholder="貼上 Gemini API 金鑰…" class="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] text-white font-mono focus:outline-none focus:border-violet-400">
+          <button type="button" id="btn-ai-key-vis" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]" title="顯示／隱藏金鑰">👁️</button>
+          <button type="button" id="btn-ai-key-save" class="px-2.5 py-1.5 rounded-lg bg-violet-500 hover:bg-violet-400 text-slate-950 font-extrabold text-[11px]">儲存</button>
+          <button type="button" id="btn-ai-key-clear" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-red-900 text-red-300 text-[11px]" title="清除金鑰">🗑️</button>
+        </div>
+        <div class="space-y-1">
+          <div class="flex items-center justify-between gap-1">
+            <label for="ai-model-select" class="text-[10px] font-bold text-slate-400">Gemini 模型</label>
+            <button type="button" id="btn-ai-test-key" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-violet-300 font-bold text-[10px] transition">🔄 測試連線並載入可用模型</button>
+          </div>
+          <select id="ai-model-select" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-violet-400">
+            <option value="gemini-4-hydrogen">gemini-4-hydrogen（免費預設・快速智能）</option>
+            <option value="gemini-3.8-flash">gemini-3.8-flash（免費・穩定均衡）</option>
+            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite（免費・極速輕量）</option>
+            <option value="gemini-4-neon">gemini-4-neon（付費・進階推理）</option>
+            <option value="gemini-4-carbon">gemini-4-carbon（付費・最強推理）</option>
+            <option value="__custom__">自訂模型 ID…</option>
+          </select>
+          <input type="text" id="ai-model-custom" placeholder="輸入模型 ID，例如 gemini-3.8-flash" class="hidden w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-white font-mono focus:outline-none focus:border-violet-400">
+        </div>
+        <div id="ai-settings-msg" class="hidden text-[10.5px] leading-snug rounded-lg px-2 py-1"></div>
+      </div>
+
+      <!-- 3 AI Mode Tabs -->
+      <div class="grid grid-cols-3 bg-slate-800/90 p-1 rounded-xl border border-slate-700/70 gap-1 text-[11px]">
+        <button type="button" id="ai-tab-chat" class="py-1.5 rounded-lg font-bold bg-violet-500 text-slate-950 shadow transition">💬 聊天助手</button>
+        <button type="button" id="ai-tab-gen" class="py-1.5 rounded-lg font-semibold text-slate-300 hover:text-white transition">🗺️ 生成計劃</button>
+        <button type="button" id="ai-tab-review" class="py-1.5 rounded-lg font-semibold text-slate-300 hover:text-white transition">🛡️ 檢查計劃</button>
+      </div>
+    </div>
+
+    <!-- AI TAB 1: Context-Aware Chat -->
+    <div id="ai-panel-chat" class="flex-1 min-h-0 flex flex-col">
+      <div class="px-3.5 py-1.5 border-b border-slate-800/80 flex items-center justify-between text-[10.5px] text-slate-400 shrink-0">
+        <span>自動帶入目前路線、時間、裝備與風險</span>
+        <button type="button" id="btn-ai-chat-clear" class="text-slate-400 hover:text-red-300 font-bold transition">🗑️ 清除對話</button>
+      </div>
+      <div id="ai-chat-messages" class="flex-1 overflow-y-auto custom-scroll p-3.5 space-y-2.5 text-[11.5px]"></div>
+      <div class="p-3 bg-slate-950/90 border-t border-slate-800 shrink-0 space-y-1.5">
+        <div class="flex gap-1.5 items-end">
+          <textarea id="ai-chat-input" rows="2" placeholder="問路線、天氣、裝備、體能或撤退方案…（Enter 發送，Shift+Enter 換行）" class="flex-1 min-w-0 resize-none bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-[11.5px] text-white placeholder-slate-500 focus:outline-none focus:border-violet-400"></textarea>
+          <button type="button" id="btn-ai-chat-send" class="px-3 py-2 rounded-xl bg-violet-500 hover:bg-violet-400 text-slate-950 font-extrabold text-xs shrink-0 transition active:scale-95">發送</button>
+          <button type="button" id="btn-ai-chat-stop" class="hidden px-3 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-extrabold text-xs shrink-0 transition">停止</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- AI TAB 2: Generate New Plan -->
+    <div id="ai-panel-gen" class="hidden flex-1 min-h-0 overflow-y-auto custom-scroll p-3.5 space-y-3 text-[11.5px]">
+      <div class="rounded-xl bg-slate-800/60 border border-slate-700/70 p-3 space-y-2">
+        <div class="text-xs font-extrabold text-violet-300">✨ 用文字描述生成新計劃</div>
+        <textarea id="ai-gen-prompt" rows="3" placeholder="例如：西貢大浪西灣一日行山＋游水，08:30 西灣亭出發，經吹筒坳落西灣再行去鹹田灣補給，最後返西灣亭或赤徑搭船…" class="w-full resize-none bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-[11.5px] text-white placeholder-slate-500 focus:outline-none focus:border-violet-400"></textarea>
+        <div class="space-y-1">
+          <div class="text-[10px] text-slate-400 font-bold">快速範例（點擊填入）：</div>
+          <div class="flex flex-wrap gap-1">
+            <button type="button" data-ai-gen-sample="西貢大浪西灣一日行山＋游水，08:30 西灣亭出發，經西灣、鹹田灣補給，下午經赤徑搭街渡返黃石碼頭" class="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-700 text-slate-300 text-[10px] transition">🌊 西貢西灣＋鹹田灣</button>
+            <button type="button" data-ai-gen-sample="港島徑第八段龍脊至大浪灣半日輕鬆行山，09:00 土地灣出發，適合新手，含中途補給與防曬提示" class="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-700 text-slate-300 text-[10px] transition">⛰️ 龍脊至大浪灣</button>
+            <button type="button" data-ai-gen-sample="大嶼山鳳凰山加昂坪至大東山兩日一夜露營連走，Day 1 09:00 東涌經伯公坳上鳳凰山落昂坪營地，Day 2 上大東山落南山" class="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-700 text-slate-300 text-[10px] transition">⛺ 鳳凰＋大東兩日營</button>
+            <button type="button" data-ai-gen-sample="城門水塘環塘半日輕鬆郊遊，09:30 菠蘿壩出發，經白千層林、主壩繞行一圈返菠蘿壩" class="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-700 text-slate-300 text-[10px] transition">🌲 城門水塘環塘</button>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 pt-0.5">
+          <label for="ai-gen-sunset" class="text-[10.5px] text-slate-400 font-bold shrink-0">季節／日落</label>
+          <select id="ai-gen-sunset" class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-white focus:outline-none focus:border-violet-400">
+            <option value="auto">由 AI 自動判斷</option>
+            <option value="winter">冬季（17:40 日落）</option>
+            <option value="spring">春秋（18:20 日落）</option>
+            <option value="summer">夏季（19:00 日落）</option>
+          </select>
+        </div>
+        <div class="flex gap-1.5">
+          <button type="button" id="btn-ai-gen-run" class="flex-1 py-2 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:opacity-95 text-slate-950 font-extrabold text-xs shadow transition active:scale-[0.98]">✨ 生成完整路線計劃</button>
+          <button type="button" id="btn-ai-gen-stop" class="hidden px-3 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-extrabold text-xs transition">停止</button>
+        </div>
+      </div>
+      <div id="ai-gen-result" class="space-y-2.5"></div>
+    </div>
+
+    <!-- AI TAB 3: Review Current Plan -->
+    <div id="ai-panel-review" class="hidden flex-1 min-h-0 overflow-y-auto custom-scroll p-3.5 space-y-3 text-[11.5px]">
+      <div class="rounded-xl bg-slate-800/60 border border-slate-700/70 p-3 space-y-2">
+        <div class="text-xs font-extrabold text-amber-300">🛡️ AI 行程體檢與風險分析</div>
+        <div id="ai-review-summary" class="rounded-lg bg-slate-950/80 border border-slate-800 px-2.5 py-2 text-[10.5px] text-slate-300 leading-relaxed"></div>
+        <input type="text" id="ai-review-note" placeholder="補充情況（選填）：例如有新手同行、天氣 33°C、想 16:00 前完成…" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-[11px] text-white placeholder-slate-500 focus:outline-none focus:border-amber-400">
+        <div class="flex gap-1.5">
+          <button type="button" id="btn-ai-review-run" class="flex-1 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:opacity-95 text-slate-950 font-extrabold text-xs shadow transition active:scale-[0.98]">🔍 全面分析目前計劃</button>
+          <button type="button" id="btn-ai-review-stop" class="hidden px-3 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-extrabold text-xs transition">停止</button>
+        </div>
+      </div>
+      <div id="ai-review-result" class="space-y-2.5"></div>
+    </div>
+  </aside>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -1868,6 +2011,7 @@
         renderAlertsAndStats();
         renderElevationSVG();
         updateSaveStatusUI();
+        syncAiContextUI();
 
         if (fitBounds) fitCurrentView();
       }
@@ -4294,6 +4438,7 @@ ${wpts}${trks}</gpx>
         on('btn-plan-modal-close', 'click', closePlanManager);
         on('plan-modal', 'click', e => { if (e.target.id === 'plan-modal') closePlanManager(); });
         bindPlanManagerEvents();
+        bindAiEvents();
         TAB_DEFS.forEach(([t]) => on(t, 'click', () => setTab(t)));
 
         // Activity parameter controls (delegated)
@@ -4587,6 +4732,7 @@ ${wpts}${trks}</gpx>
               <button type="button" data-pm-act="create" class="py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold">➕ 建立空白計劃</button>
               <button type="button" data-pm-act="dup" data-plan="${escHtml(currentActivity)}" class="py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/50 text-sky-300 font-bold">📋 複製目前計劃</button>
             </div>
+            <button type="button" data-pm-act="ai-gen" class="w-full py-1.5 rounded-lg bg-violet-500/20 hover:bg-violet-500/35 border border-violet-400/60 text-violet-200 font-extrabold">✨ 用 Gemini AI 文字描述生成新計劃</button>
             <div class="text-[10px] text-slate-400 leading-snug">空白計劃建立後可直接在地圖點擊加入站點；「複製」會把目前計劃的路線、撤退線、風險區及裝備清單全部複製成可自由修改的新計劃。</div>
           </div>
 
@@ -4649,6 +4795,9 @@ ${wpts}${trks}</gpx>
             restoreLastDeletedPlan();
           } else if (act === 'restore-builtin') {
             restoreBuiltinPlan(id);
+          } else if (act === 'ai-gen') {
+            closePlanManager();
+            openAiDrawer('gen');
           }
         });
         body.addEventListener('change', e => {
@@ -4843,6 +4992,982 @@ ${wpts}${trks}</gpx>
         insertNodeOnSegment, startVertexEdit, snapSingleSegment, straightenSegment,
         deleteSegmentLine, deleteDayRoute, selectEscape, copyText, clearGpxImport
       });
+
+      // =========================================================================
+      // 14C. GEMINI AI ASSISTANT (CHAT / GENERATE PLAN / REVIEW PLAN)
+      // =========================================================================
+      const AI_KEY_STORAGE = 'hk_outdoor_ai_key';
+      const AI_MODEL_STORAGE = 'hk_outdoor_ai_model';
+      const AI_DEFAULT_MODEL = 'gemini-4-hydrogen';
+      const AI_PRESET_MODELS = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-4-neon', 'gemini-4-carbon'];
+      const AI_VALID_KINDS = ['start', 'wp', 'cp', 'camp', 'finish'];
+      const AI_VALID_SEGS = ['trail', 'road', 'stream', 'swim', 'coast', 'mtr', 'transfer'];
+
+      let aiActiveTab = 'chat';
+      let aiLastSyncedPlanId = null;
+      const aiChatsByPlan = {};
+      let aiChatAbort = null;
+      let aiGenAbort = null;
+      let aiReviewAbort = null;
+      let aiLastGenerated = null;
+      let aiLastReview = null;
+
+      function readAiStorage(k, fallback = '') {
+        try { return localStorage.getItem(k) || fallback; } catch (_) { return fallback; }
+      }
+      function writeAiStorage(k, val) {
+        try {
+          if (val) localStorage.setItem(k, val);
+          else localStorage.removeItem(k);
+        } catch (_) {}
+      }
+
+      function getAiApiKey() {
+        const inp = document.getElementById('ai-api-key');
+        const typed = inp ? inp.value.trim() : '';
+        if (typed) {
+          if (typed !== readAiStorage(AI_KEY_STORAGE)) {
+            writeAiStorage(AI_KEY_STORAGE, typed);
+            syncAiKeyBadge();
+          }
+          return typed;
+        }
+        return readAiStorage(AI_KEY_STORAGE).trim();
+      }
+
+      function getAiModel() {
+        const sel = document.getElementById('ai-model-select');
+        const custom = document.getElementById('ai-model-custom');
+        if (sel) {
+          if (sel.value === '__custom__') return (custom && custom.value.trim()) || AI_DEFAULT_MODEL;
+          return sel.value || AI_DEFAULT_MODEL;
+        }
+        return readAiStorage(AI_MODEL_STORAGE, AI_DEFAULT_MODEL) || AI_DEFAULT_MODEL;
+      }
+
+      function isAiDrawerOpen() {
+        const d = document.getElementById('ai-drawer');
+        return d && !d.classList.contains('hidden');
+      }
+
+      function setAiSettingsMsg(text, tone = 'info') {
+        const el = document.getElementById('ai-settings-msg');
+        if (!el) return;
+        if (!text) { el.classList.add('hidden'); el.textContent = ''; return; }
+        const cls = tone === 'ok'
+          ? 'bg-emerald-950/80 border border-emerald-500/40 text-emerald-300'
+          : (tone === 'err' ? 'bg-red-950/80 border border-red-500/40 text-red-200' : 'bg-slate-800 border border-slate-700 text-slate-300');
+        el.className = `text-[10.5px] leading-snug rounded-lg px-2 py-1 ${cls}`;
+        el.textContent = text;
+      }
+
+      function syncAiKeyBadge() {
+        const badge = document.getElementById('ai-key-badge');
+        if (!badge) return;
+        const key = readAiStorage(AI_KEY_STORAGE).trim();
+        const model = getAiModel();
+        if (key) {
+          badge.className = 'px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 truncate max-w-[140px]';
+          badge.textContent = model;
+          badge.title = `已設定 API 金鑰 · 模型 ${model}`;
+        } else {
+          badge.className = 'px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 truncate max-w-[140px]';
+          badge.textContent = '未設金鑰';
+          badge.title = '請按齒輪輸入免費 Gemini API 金鑰';
+        }
+      }
+
+      function setAiTab(tab) {
+        aiActiveTab = tab;
+        const tabs = [
+          ['chat', 'ai-tab-chat', 'ai-panel-chat', 'bg-violet-500 text-slate-950'],
+          ['gen', 'ai-tab-gen', 'ai-panel-gen', 'bg-violet-500 text-slate-950'],
+          ['review', 'ai-tab-review', 'ai-panel-review', 'bg-amber-400 text-slate-950']
+        ];
+        tabs.forEach(([id, btnId, panelId, activeCls]) => {
+          const on = id === tab;
+          const btn = document.getElementById(btnId);
+          const panel = document.getElementById(panelId);
+          if (btn) btn.className = on
+            ? `py-1.5 rounded-lg font-bold ${activeCls} shadow transition`
+            : 'py-1.5 rounded-lg font-semibold text-slate-300 hover:text-white transition';
+          if (panel) panel.classList.toggle('hidden', !on);
+        });
+        if (tab === 'chat') {
+          renderAiChat();
+          setTimeout(() => { const el = document.getElementById('ai-chat-input'); if (el && readAiStorage(AI_KEY_STORAGE)) el.focus(); }, 40);
+        } else if (tab === 'gen') {
+          setTimeout(() => { const el = document.getElementById('ai-gen-prompt'); if (el && readAiStorage(AI_KEY_STORAGE)) el.focus(); }, 40);
+        } else if (tab === 'review') {
+          syncAiContextUI();
+        }
+      }
+
+      function openAiDrawer(tab = null) {
+        const drawer = document.getElementById('ai-drawer');
+        if (!drawer) return;
+        drawer.classList.remove('hidden');
+        if (window.innerWidth < 768) setSidebar(false);
+        const key = readAiStorage(AI_KEY_STORAGE).trim();
+        const settings = document.getElementById('ai-settings-panel');
+        if (settings && !key) settings.classList.remove('hidden');
+        syncAiKeyBadge();
+        syncAiContextUI();
+        if (tab) setAiTab(tab);
+        else renderAiChat();
+        setTimeout(() => { map.invalidateSize(); renderElevationSVG(); }, 60);
+      }
+
+      function closeAiDrawer() {
+        const drawer = document.getElementById('ai-drawer');
+        if (drawer) drawer.classList.add('hidden');
+        setTimeout(() => { map.invalidateSize(); renderElevationSVG(); }, 60);
+      }
+
+      function syncAiContextUI() {
+        const meta = getPlanMeta(currentActivity);
+        const pill = document.getElementById('ai-plan-pill');
+        if (pill) pill.textContent = `${meta.icon} ${meta.name}`;
+
+        const revSum = document.getElementById('ai-review-summary');
+        if (revSum && liveData) {
+          const totalNodes = liveData.days.reduce((s, d) => s + d.nodes.length, 0);
+          const alertTxt = liveData.alerts.length
+            ? `<span class="text-red-300 font-bold">⚠️ ${liveData.alerts.length} 項系統警報</span>`
+            : '<span class="text-emerald-300 font-bold">無系統警報</span>';
+          revSum.innerHTML = `
+            <div class="font-bold text-white">${escHtml(meta.icon)} ${escHtml(meta.name)} <span class="text-slate-400 font-normal">（${liveData.days.length} 天・${totalNodes} 站點）</span></div>
+            <div class="mt-0.5 flex flex-wrap gap-x-2.5 gap-y-0.5 font-mono text-[10px] text-slate-300">
+              <span>距離 ${escHtml(liveData.grandDist)} km</span>
+              <span>爬升 +${liveData.grandGain} m</span>
+              <span>抵終點 ${escHtml(liveData.finalEta)}</span>
+              <span>日落 ${escHtml(liveData.sunsetStr)}</span>
+            </div>
+            <div class="mt-0.5">${alertTxt} · 撤退線 ${liveData.escapes.length} 條 · 危險區 ${(liveData.hazards || []).length} 個</div>`;
+        }
+
+        if (aiLastSyncedPlanId !== currentActivity) {
+          aiLastSyncedPlanId = currentActivity;
+          if (isAiDrawerOpen() && aiActiveTab === 'chat') renderAiChat();
+        }
+      }
+
+      function renderAiMarkdown(raw) {
+        const safe = escHtml(String(raw || ''));
+        const fmtInline = s => s
+          .replace(/`([^`]+)`/g, '<code>$1</code>')
+          .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+        const lines = safe.split(/\r?\n/);
+        let html = '';
+        let listType = null;
+        const closeList = () => { if (listType) { html += `</${listType}>`; listType = null; } };
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed) { closeList(); continue; }
+          const hMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
+          if (hMatch) {
+            closeList();
+            html += `<h4>${fmtInline(hMatch[1])}</h4>`;
+            continue;
+          }
+          const ulMatch = trimmed.match(/^[-*•]\s+(.+)$/);
+          if (ulMatch) {
+            if (listType !== 'ul') { closeList(); html += '<ul>'; listType = 'ul'; }
+            html += `<li>${fmtInline(ulMatch[1])}</li>`;
+            continue;
+          }
+          const olMatch = trimmed.match(/^\d+[.)]\s+(.+)$/);
+          if (olMatch) {
+            if (listType !== 'ol') { closeList(); html += '<ol>'; listType = 'ol'; }
+            html += `<li>${fmtInline(olMatch[1])}</li>`;
+            continue;
+          }
+          closeList();
+          html += `<p>${fmtInline(trimmed)}</p>`;
+        }
+        closeList();
+        return `<div class="ai-md">${html}</div>`;
+      }
+
+      function buildCurrentPlanContext() {
+        const meta = getPlanMeta(currentActivity);
+        const info = getRiskInfo(currentActivity);
+        const st = getActState();
+        const checked = gearChecks[currentActivity] || new Set();
+        const lines = [];
+        lines.push(`計劃名稱：${meta.icon} ${meta.name}（${meta.custom ? '自訂計劃' : '內建計劃'}）`);
+        if (liveData) {
+          lines.push(`摘要：總距離 ${liveData.grandDist} km｜累計爬升 +${liveData.grandGain} m｜步速倍率 ${Number(st.pace || 1).toFixed(2)}x｜日落 ${liveData.sunsetStr}｜預計抵終點 ${liveData.finalEta}`);
+          if (liveData.alerts.length) {
+            lines.push(`系統風險警報（${liveData.alerts.length}）：` + liveData.alerts.map(a => `${a.dayId} ${a.name}(ETA ${a.eta}, ${a.reasons})`).join('；'));
+          } else {
+            lines.push('系統風險警報：無');
+          }
+          lines.push('日程與站點：');
+          liveData.days.forEach(d => {
+            lines.push(`- ${d.id}「${d.title}」出發 ${d.baseStart}｜${d.distKm} km｜+${d.gainM} m｜約 ${d.totalHours}h｜抵終點 ${d.finalEta}`);
+            if (!d.nodes.length) { lines.push('  （暫無站點）'); return; }
+            d.nodes.forEach((n, idx) => {
+              const extra = [
+                n.ele ? `${n.ele}m` : '',
+                n.segType || '',
+                idx > 0 ? `+${n.liveMins}分` : '起點',
+                n.stay ? `停${n.stay}分` : '',
+                n.cutoff ? `關門${n.cutoff}` : '',
+                n.hasAlert ? '⚠️警報' : ''
+              ].filter(Boolean).join('/');
+              const note = n.note ? ` — ${String(n.note).slice(0, 80)}` : '';
+              lines.push(`  ${n.seq || idx + 1}. ${n.name} (${n.lat.toFixed(4)},${n.lng.toFixed(4)}) ETA ${n.etaStr} [${extra}]${note}`);
+            });
+          });
+          if (liveData.escapes.length) {
+            lines.push('撤退線：');
+            liveData.escapes.forEach(e => lines.push(`- ${e.id} ${e.name} → ${e.exitName || ''}（${e.dur || ''}）觸發：${e.trigger || ''}`));
+          } else {
+            lines.push('撤退線：暫無設定');
+          }
+          if ((liveData.hazards || []).length) {
+            lines.push('危險警示區：');
+            liveData.hazards.forEach(h => lines.push(`- ${h.name}（半徑 ${h.radius}m，${Number(h.lat).toFixed(4)},${Number(h.lng).toFixed(4)}）：${h.desc || ''}`));
+          } else {
+            lines.push('危險警示區：暫無設定');
+          }
+        }
+        if (info.gear.length) {
+          const done = info.gear.filter(([id]) => checked.has(id)).map(([, lbl]) => lbl);
+          const todo = info.gear.filter(([id]) => !checked.has(id)).map(([, lbl]) => lbl);
+          lines.push(`裝備清單（共 ${info.gear.length} 項）：已帶[${done.join('、') || '無'}]；未勾選[${todo.join('、') || '無'}]`);
+        }
+        if (info.tips.length) {
+          lines.push('安全注意事項：' + info.tips.join('；'));
+        }
+        return lines.join('\n');
+      }
+
+      function extractJsonFromText(raw) {
+        if (!raw) return null;
+        const s = String(raw).trim();
+        try { return JSON.parse(s); } catch (_) {}
+        const fenced = s.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+        try { return JSON.parse(fenced); } catch (_) {}
+        const first = s.indexOf('{');
+        const last = s.lastIndexOf('}');
+        if (first >= 0 && last > first) {
+          try { return JSON.parse(s.slice(first, last + 1)); } catch (_) {}
+        }
+        return null;
+      }
+
+      async function callGemini({ system, contents, expectJson = false, signal }) {
+        const key = getAiApiKey();
+        if (!key) {
+          const panel = document.getElementById('ai-settings-panel');
+          if (panel) panel.classList.remove('hidden');
+          const inp = document.getElementById('ai-api-key');
+          if (inp) inp.focus();
+          setAiSettingsMsg('請先貼上免費 Gemini API 金鑰（可於 Google AI Studio 取得）。', 'err');
+          showToast('請先設定 Gemini API 金鑰');
+          const err = new Error('請先在右上角 ⚙️ 設定貼上你的 Gemini API 金鑰。');
+          err.code = 'NO_KEY';
+          throw err;
+        }
+        const model = getAiModel();
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+        const body = { contents };
+        if (system) body.systemInstruction = { parts: [{ text: system }] };
+        if (expectJson) body.generationConfig = { responseMimeType: 'application/json' };
+
+        let res;
+        try {
+          res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+            body: JSON.stringify(body),
+            signal
+          });
+        } catch (e) {
+          if (e && e.name === 'AbortError') throw e;
+          throw new Error('無法連線至 Gemini API，請檢查網絡連線或稍後重試。');
+        }
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const detail = data && data.error && data.error.message ? String(data.error.message).slice(0, 160) : `HTTP ${res.status}`;
+          if (res.status === 401 || res.status === 403) throw new Error(`API 金鑰無效或無權限存取模型「${model}」：${detail}`);
+          if (res.status === 404) throw new Error(`找不到模型「${model}」，請按 ⚙️ →「測試連線並載入可用模型」改選可用模型。`);
+          if (res.status === 429) throw new Error(`已達免費配額或每分鐘上限，請稍候片刻再試，或切換至 gemini-3.5-flash-lite。（${detail}）`);
+          if (res.status === 500 || res.status === 503) throw new Error(`Gemini 伺服器暫時繁忙（HTTP ${res.status}），請稍後重試。`);
+          throw new Error(`Gemini 錯誤（HTTP ${res.status}）：${detail}`);
+        }
+
+        const cand = data && data.candidates && data.candidates[0];
+        const parts = (cand && cand.content && Array.isArray(cand.content.parts)) ? cand.content.parts : [];
+        const text = parts.filter(p => !p.thought && typeof p.text === 'string').map(p => p.text).join('').trim();
+        if (!text) {
+          const block = data && data.promptFeedback && data.promptFeedback.blockReason;
+          if (block) throw new Error(`內容被安全過濾阻擋（${block}），請改寫提示重試。`);
+          throw new Error('Gemini 回傳空白內容，請稍後重試。');
+        }
+        return text;
+      }
+
+      async function testAndLoadAiModels() {
+        const key = getAiApiKey();
+        if (!key) { setAiSettingsMsg('請先輸入 Gemini API 金鑰。', 'err'); return; }
+        const btn = document.getElementById('btn-ai-test-key');
+        const old = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '連線測試中…';
+        setAiSettingsMsg('正在驗證金鑰並查詢可用 Gemini 模型…', 'info');
+        try {
+          const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+            headers: { 'x-goog-api-key': key }
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            const detail = data && data.error && data.error.message ? String(data.error.message).slice(0, 140) : `HTTP ${res.status}`;
+            setAiSettingsMsg(`❌ 連線失敗（HTTP ${res.status}）：${detail}`, 'err');
+            return;
+          }
+          const models = (data.models || [])
+            .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+            .map(m => String(m.name || '').replace(/^models\//, ''))
+            .filter(id => id.startsWith('gemini-') && !/(embedding|tts|imagen|veo|audio|robotics|computer-use|aqa|vision|live)/i.test(id));
+          const sel = document.getElementById('ai-model-select');
+          if (sel && models.length) {
+            const cur = getAiModel();
+            const merged = [...new Set([...AI_PRESET_MODELS.filter(id => models.includes(id)), ...models])];
+            const labels = {
+              'gemini-4-hydrogen': 'gemini-4-hydrogen（免費預設・快速智能）',
+              'gemini-3.8-flash': 'gemini-3.8-flash（免費・穩定均衡）',
+              'gemini-3.5-flash-lite': 'gemini-3.5-flash-lite（免費・極速輕量）',
+              'gemini-4-neon': 'gemini-4-neon（進階推理）',
+              'gemini-4-carbon': 'gemini-4-carbon（最強推理）'
+            };
+            sel.innerHTML = merged.map(id => `<option value="${escHtml(id)}">${escHtml(labels[id] || id)}</option>`).join('') + '<option value="__custom__">自訂模型 ID…</option>';
+            if (merged.includes(cur)) {
+              sel.value = cur;
+            } else {
+              sel.value = merged[0];
+              writeAiStorage(AI_MODEL_STORAGE, merged[0]);
+            }
+            const customInp = document.getElementById('ai-model-custom');
+            if (customInp) customInp.classList.toggle('hidden', sel.value !== '__custom__');
+            syncAiKeyBadge();
+          }
+          setAiSettingsMsg(`✅ 金鑰有效！已載入 ${models.length} 個可用 Gemini 模型。`, 'ok');
+          showToast(`✅ Gemini 連線成功（${models.length} 個可用模型）`);
+        } catch (e) {
+          setAiSettingsMsg('❌ 網絡錯誤，無法連線至 Google Gemini API。', 'err');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = old;
+        }
+      }
+
+      // --- TAB 1: CONTEXT-AWARE CHAT ---
+      function getChatHistory() {
+        return aiChatsByPlan[currentActivity] || (aiChatsByPlan[currentActivity] = []);
+      }
+
+      function renderAiChat() {
+        const box = document.getElementById('ai-chat-messages');
+        if (!box) return;
+        const hist = getChatHistory();
+        const meta = getPlanMeta(currentActivity);
+        if (!hist.length) {
+          const quick = [
+            '這條路線有什麼重點風險要注意？',
+            '檢查我還欠哪些重要裝備？',
+            '如果中途落雨或抽筋，應該從哪裡撤退？',
+            '以目前出發時間與步速，體能要求高嗎？'
+          ];
+          box.innerHTML = `
+            <div class="rounded-xl bg-slate-800/60 border border-violet-500/30 p-3 space-y-2 text-[11px] text-slate-300">
+              <div class="font-bold text-violet-300">👋 你好！我已讀取「${escHtml(meta.icon)} ${escHtml(meta.name)}」的完整資料</div>
+              <div class="leading-relaxed text-slate-400">你可以直接問路線難度、時間與日落、天氣與潮汐考量、裝備清單或緊急撤退建議。</div>
+              <div class="flex flex-wrap gap-1.5 pt-1">
+                ${quick.map(q => `<button type="button" data-ai-quick="${escHtml(q)}" class="text-left px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-violet-500/20 border border-slate-700 hover:border-violet-400/50 text-slate-200 text-[10.5px] transition">${escHtml(q)}</button>`).join('')}
+              </div>
+            </div>`;
+          return;
+        }
+        box.innerHTML = hist.map(m => {
+          if (m.role === 'user') {
+            return `<div class="flex justify-end"><div class="max-w-[88%] rounded-2xl rounded-tr-sm bg-violet-600/30 border border-violet-400/40 px-3 py-2 text-slate-100 whitespace-pre-wrap break-words leading-relaxed">${escHtml(m.text)}</div></div>`;
+          }
+          if (m.pending) {
+            return `<div class="flex justify-start"><div class="rounded-2xl rounded-tl-sm bg-slate-800/90 border border-slate-700 px-3 py-2 text-violet-300 flex items-center gap-2"><i class="fa-solid fa-spinner fa-spin"></i><span>Gemini 思考中…</span></div></div>`;
+          }
+          if (m.error) {
+            return `<div class="flex justify-start"><div class="max-w-[92%] rounded-2xl rounded-tl-sm bg-red-950/70 border border-red-500/50 px-3 py-2 text-red-200 text-[11px] leading-relaxed">⚠️ ${escHtml(m.text)}</div></div>`;
+          }
+          return `<div class="flex justify-start"><div class="max-w-[94%] rounded-2xl rounded-tl-sm bg-slate-800/90 border border-slate-700/80 px-3 py-2 text-slate-200 break-words">${renderAiMarkdown(m.text)}</div></div>`;
+        }).join('');
+        box.scrollTop = box.scrollHeight;
+      }
+
+      async function sendAiChat(overrideText = null) {
+        if (aiChatAbort) return;
+        const inp = document.getElementById('ai-chat-input');
+        const text = String(overrideText !== null ? overrideText : (inp ? inp.value : '')).trim();
+        if (!text) return;
+        if (inp && overrideText === null) inp.value = '';
+
+        const planId = currentActivity;
+        const hist = aiChatsByPlan[planId] || (aiChatsByPlan[planId] = []);
+        hist.push({ role: 'user', text });
+        const pendingMsg = { role: 'model', text: '', pending: true };
+        hist.push(pendingMsg);
+        renderAiChat();
+
+        const sendBtn = document.getElementById('btn-ai-chat-send');
+        const stopBtn = document.getElementById('btn-ai-chat-stop');
+        if (sendBtn) sendBtn.classList.add('hidden');
+        if (stopBtn) stopBtn.classList.remove('hidden');
+
+        aiChatAbort = new AbortController();
+        try {
+          const system = `你是香港戶外活動（行山、綑邊、溯澗、露營、山跑）安全與路線規劃專家。請用簡潔實用的香港繁體中文回答，優先考慮安全、日落時間、天氣潮汐、補給及緊急撤退。回答時要緊扣以下使用者目前的計劃資料，若缺少即時天氣或潮汐數據請提醒對方出發前查閱香港天文台。\n\n=== 使用者目前計劃 ===\n${buildCurrentPlanContext()}`;
+          const recent = hist.filter(m => !m.pending && !m.error).slice(-12);
+          const contents = recent.map(m => ({ role: m.role, parts: [{ text: m.text }] }));
+          const reply = await callGemini({ system, contents, expectJson: false, signal: aiChatAbort.signal });
+          pendingMsg.pending = false;
+          pendingMsg.text = reply;
+        } catch (err) {
+          pendingMsg.pending = false;
+          if (err && err.name === 'AbortError') {
+            pendingMsg.error = true;
+            pendingMsg.text = '已停止生成。';
+          } else {
+            pendingMsg.error = true;
+            pendingMsg.text = err && err.message ? err.message : String(err);
+          }
+        } finally {
+          aiChatAbort = null;
+          if (sendBtn) sendBtn.classList.remove('hidden');
+          if (stopBtn) stopBtn.classList.add('hidden');
+          if (currentActivity === planId) renderAiChat();
+        }
+      }
+
+      // --- TAB 2: GENERATE NEW PLAN ---
+      const isValidHkCoord = (lat, lng) =>
+        Number.isFinite(lat) && Number.isFinite(lng) && lat >= 22.12 && lat <= 22.58 && lng >= 113.80 && lng <= 114.50;
+
+      function sanitizeGeneratedPlan(raw, forcedSunset) {
+        if (!raw || typeof raw !== 'object') return { error: 'AI 回傳格式無法解析為計劃資料，請重試。' };
+        const name = String(raw.name || '').trim().slice(0, 28) || `AI 計劃 ${Object.keys(customPlans).length + 1}`;
+        const icon = String(raw.icon || '').trim().slice(0, 4) || '⛰️';
+        const sunset = ['winter', 'spring', 'summer'].includes(forcedSunset)
+          ? forcedSunset
+          : (['winter', 'spring', 'summer'].includes(raw.sunset) ? raw.sunset : 'winter');
+        const paceNum = Number(raw.pace);
+        const pace = Number.isFinite(paceNum) && paceNum >= 0.6 && paceNum <= 1.8 ? Number(paceNum.toFixed(2)) : 1;
+        const summary = String(raw.summary || '').trim().slice(0, 180);
+
+        const rawDays = Array.isArray(raw.days) ? raw.days : [];
+        const days = [];
+        let totalNodes = 0;
+        let estDistKm = 0;
+
+        rawDays.slice(0, 7).forEach((d, di) => {
+          if (!d || typeof d !== 'object') return;
+          const rawNodes = Array.isArray(d.nodes) ? d.nodes : [];
+          const cleanNodes = [];
+          rawNodes.slice(0, 25).forEach(n => {
+            if (!n || typeof n !== 'object') return;
+            const lat = Number(n.lat), lng = Number(n.lng);
+            if (!isValidHkCoord(lat, lng)) return;
+            const prev = cleanNodes[cleanNodes.length - 1];
+            const segType = AI_VALID_SEGS.includes(n.segType) ? n.segType : 'trail';
+            const rawEle = Number(n.ele);
+            const ele = Number.isFinite(rawEle) ? Math.max(0, Math.min(960, Math.round(rawEle))) : 0;
+            const rawStay = Number(n.stay);
+            const stay = Number.isFinite(rawStay) ? Math.max(0, Math.min(240, Math.round(rawStay))) : 0;
+            const rawMins = Number(n.mins);
+            let mins = 0;
+            if (prev) {
+              const dist = haversineMeters([prev.lat, prev.lng], [lat, lng]) / 1000;
+              estDistKm += dist;
+              mins = (Number.isFinite(rawMins) && rawMins >= 2 && rawMins <= 600)
+                ? Math.round(rawMins)
+                : estimateMins(segType, [prev.lat, prev.lng], [lat, lng]);
+            }
+            const cutoff = typeof n.cutoff === 'string' && /^\d{2}:\d{2}$/.test(n.cutoff.trim()) ? n.cutoff.trim() : undefined;
+            const node = {
+              uid: genUid('ai'),
+              seq: String(cleanNodes.length + 1).padStart(2, '0'),
+              name: String(n.name || `站點 ${cleanNodes.length + 1}`).trim().slice(0, 34),
+              lat: round5(lat), lng: round5(lng), ele,
+              kind: AI_VALID_KINDS.includes(n.kind) ? n.kind : 'wp',
+              segType, mins, stay,
+              note: String(n.note || '').trim().slice(0, 140)
+            };
+            if (cutoff) node.cutoff = cutoff;
+            cleanNodes.push(node);
+          });
+          if (!cleanNodes.length) return;
+          cleanNodes[0].kind = 'start';
+          cleanNodes[0].mins = 0;
+          if (cleanNodes.length > 1 && cleanNodes[cleanNodes.length - 1].kind === 'wp') {
+            cleanNodes[cleanNodes.length - 1].kind = 'finish';
+          }
+          totalNodes += cleanNodes.length;
+          const baseStart = typeof d.baseStart === 'string' && /^\d{2}:\d{2}$/.test(d.baseStart.trim()) ? d.baseStart.trim() : '08:30';
+          days.push({
+            id: `D${days.length + 1}`,
+            title: String(d.title || `第 ${days.length + 1} 天`).trim().slice(0, 32),
+            baseStart,
+            nodes: cleanNodes
+          });
+        });
+
+        if (totalNodes < 2) {
+          return { error: 'AI 生成的有效香港站點不足（少於 2 個），請補充較具體的香港地點再試。' };
+        }
+
+        const escapes = [];
+        (Array.isArray(raw.escapes) ? raw.escapes : []).slice(0, 8).forEach(e => {
+          if (!e || typeof e !== 'object') return;
+          const coords = (Array.isArray(e.coords) ? e.coords : [])
+            .map(c => Array.isArray(c) ? [Number(c[0]), Number(c[1])] : null)
+            .filter(c => c && isValidHkCoord(c[0], c[1]))
+            .map(([la, ln]) => [round5(la), round5(ln)]);
+          if (coords.length < 2) return;
+          const dayIdx = Number.isInteger(e.dayIndex) && e.dayIndex >= 0 && e.dayIndex < days.length ? e.dayIndex : 0;
+          const id = `E${escapes.length + 1}`;
+          escapes.push({
+            id, days: [days[dayIdx].id],
+            name: String(e.name || `撤退線 ${id}`).trim().slice(0, 34),
+            exitName: String(e.exitName || '退出點').trim().slice(0, 34),
+            dur: String(e.dur || `約 ${Math.max(10, Math.round(pathKm(coords) * 20))} 分鐘`).trim().slice(0, 20),
+            trigger: String(e.trigger || '天氣惡化或體力不支時撤退').trim().slice(0, 120),
+            coords
+          });
+        });
+
+        const hazards = [];
+        (Array.isArray(raw.hazards) ? raw.hazards : []).slice(0, 8).forEach(h => {
+          if (!h || typeof h !== 'object') return;
+          const lat = Number(h.lat), lng = Number(h.lng);
+          if (!isValidHkCoord(lat, lng)) return;
+          const r = Number(h.radius);
+          hazards.push({
+            name: String(h.name || '危險警示區').trim().slice(0, 34),
+            lat: round5(lat), lng: round5(lng),
+            radius: Number.isFinite(r) ? Math.max(60, Math.min(1500, Math.round(r))) : 200,
+            desc: String(h.desc || '').trim().slice(0, 140)
+          });
+        });
+
+        const gearLabels = [...new Set((Array.isArray(raw.gear) ? raw.gear : []).map(x => String(x || '').trim()).filter(Boolean))].slice(0, 16);
+        const gear = gearLabels.length ? gearLabels.map(lbl => [genUid('g'), lbl.slice(0, 48)]) : deepCopy(DEFAULT_CUSTOM_GEAR);
+        const tips = [...new Set((Array.isArray(raw.tips) ? raw.tips : []).map(x => String(x || '').trim()).filter(Boolean))].slice(0, 10);
+
+        const id = genUid('plan');
+        return {
+          plan: {
+            id, icon, name, pace, sunset, focus: 'ALL', hazards, gear,
+            tips: tips.length ? tips : [...DEFAULT_CUSTOM_TIPS]
+          },
+          store: { days, escapes, customRoutes: [], customMarkers: [] },
+          summary, totalNodes, estDistKm: estDistKm.toFixed(1)
+        };
+      }
+
+      function renderAiGenPreview(gen) {
+        const box = document.getElementById('ai-gen-result');
+        if (!box) return;
+        const { plan, store, summary, totalNodes, estDistKm } = gen;
+        const daysHtml = store.days.map(d => `
+          <div class="rounded-lg bg-slate-950/80 border border-slate-800 p-2 space-y-1">
+            <div class="flex items-center justify-between text-[10.5px]">
+              <span class="font-bold text-emerald-300">${escHtml(d.id)} · ${escHtml(d.title)}</span>
+              <span class="font-mono text-slate-400">出發 ${escHtml(d.baseStart)} · ${d.nodes.length} 站</span>
+            </div>
+            <div class="text-[10px] text-slate-300 leading-relaxed">${d.nodes.map(n => escHtml(n.name)).join(' → ')}</div>
+          </div>`).join('');
+
+        box.innerHTML = `
+          <div class="rounded-xl bg-slate-800/80 border border-violet-400/60 p-3 space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="text-sm font-extrabold text-white">${escHtml(plan.icon)} ${escHtml(plan.name)}</div>
+                ${summary ? `<div class="text-[10.5px] text-slate-300 mt-0.5 leading-snug">${escHtml(summary)}</div>` : ''}
+              </div>
+              <span class="shrink-0 px-2 py-0.5 rounded text-[10px] font-bold bg-violet-500/20 text-violet-200 border border-violet-400/40">預覽</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5 text-center font-mono text-[10px]">
+              <div class="bg-slate-950/80 rounded-lg py-1.5 border border-slate-800"><div class="text-slate-400 font-sans">日程／站點</div><div class="font-bold text-white">${store.days.length} 天 · ${totalNodes} 站</div></div>
+              <div class="bg-slate-950/80 rounded-lg py-1.5 border border-slate-800"><div class="text-slate-400 font-sans">直線估算</div><div class="font-bold text-emerald-300">~${estDistKm} km</div></div>
+              <div class="bg-slate-950/80 rounded-lg py-1.5 border border-slate-800"><div class="text-slate-400 font-sans">撤退／警示</div><div class="font-bold text-amber-300">${store.escapes.length} 撤 · ${plan.hazards.length} 危</div></div>
+            </div>
+            <div class="space-y-1.5">${daysHtml}</div>
+            <div class="text-[10px] text-slate-400 leading-snug">包含 ${plan.gear.length} 項建議裝備及 ${plan.tips.length} 條安全貼士。⚠️ AI 生成座標為估算值，加入後建議按「吸附真實山徑」或拖曳標點微調。</div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button type="button" data-ai-gen-act="apply" class="py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs">✅ 加入並切換到此計劃</button>
+              <button type="button" data-ai-gen-act="regen" class="py-2 rounded-xl bg-slate-900 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs">🔄 重新生成</button>
+            </div>
+          </div>`;
+      }
+
+      async function runAiGeneratePlan() {
+        if (aiGenAbort) return;
+        const promptEl = document.getElementById('ai-gen-prompt');
+        const userDesc = promptEl ? promptEl.value.trim() : '';
+        if (!userDesc) { showToast('請先輸入你想生成的路線描述'); if (promptEl) promptEl.focus(); return; }
+        const forcedSunset = (document.getElementById('ai-gen-sunset') || {}).value || 'auto';
+
+        const runBtn = document.getElementById('btn-ai-gen-run');
+        const stopBtn = document.getElementById('btn-ai-gen-stop');
+        const box = document.getElementById('ai-gen-result');
+        if (runBtn) runBtn.disabled = true;
+        if (stopBtn) stopBtn.classList.remove('hidden');
+        if (box) box.innerHTML = `<div class="rounded-xl bg-slate-800/80 border border-violet-500/40 p-3 text-violet-300 flex items-center gap-2"><i class="fa-solid fa-spinner fa-spin"></i><span>Gemini 正在規劃香港路線、座標與安全裝備…</span></div>`;
+
+        aiGenAbort = new AbortController();
+        try {
+          const system = `你是香港戶外路線規劃專家。請嚴格只輸出一個合法 JSON 物件（不要任何多餘說明或 Markdown），為使用者建立香港戶外活動計劃。
+規則：
+1. 所有座標必須是真實準確的香港 WGS84 經緯度（lat 介乎 22.15 至 22.56，lng 介乎 113.82 至 114.45），按實際行進順序排列，每日 4 至 10 個主要站點。
+2. segType 只能是：trail（山徑）、road（車路／引水道）、stream（溯澗）、swim（游泳）、coast（綑邊）、mtr（鐵路）、transfer（車船接駁）。
+3. kind 只能是：start（起點）、wp（中途站）、cp（重要檢查點／補給）、camp（營地）、finish（終點）。
+4. mins 為從上一站到此站的步行／交通分鐘數（起點為 0）；ele 為大約海拔（米）；stay 為停留分鐘數。
+5. 請提供 1 至 3 條實用的撤退線（escapes，每條 coords 至少 2 個香港座標）、1 至 3 個危險警示區（hazards）、6 至 10 項針對該活動的裝備（gear 字串陣列）及 3 至 5 條安全注意事項（tips 字串陣列）。
+6. 全部文字使用香港繁體中文。
+
+JSON 格式：
+{
+  "name": "簡潔計劃名稱",
+  "icon": "單一emoji",
+  "sunset": "winter | spring | summer",
+  "pace": 1.0,
+  "summary": "一句路線難度與特色簡介",
+  "days": [
+    {
+      "title": "第 1 天標題",
+      "baseStart": "08:30",
+      "nodes": [
+        { "name": "站點名", "lat": 22.3964, "lng": 114.3712, "ele": 120, "kind": "start", "segType": "trail", "mins": 0, "stay": 0, "cutoff": "", "note": "簡短提示" }
+      ]
+    }
+  ],
+  "escapes": [
+    { "name": "撤退線名", "exitName": "退出點及交通", "dur": "約 35 分鐘", "trigger": "觸發條件", "dayIndex": 0, "coords": [[22.39, 114.37], [22.38, 114.36]] }
+  ],
+  "hazards": [
+    { "name": "危險區名稱", "lat": 22.40, "lng": 114.37, "radius": 200, "desc": "風險說明" }
+  ],
+  "gear": ["裝備1", "裝備2"],
+  "tips": ["注意事項1", "注意事項2"]
+}`;
+          const seasonHint = forcedSunset === 'auto' ? '' : `\n指定日落季節：${forcedSunset}`;
+          const rawText = await callGemini({
+            system,
+            contents: [{ role: 'user', parts: [{ text: `請為以下香港戶外活動建立完整路線計劃：\n${userDesc}${seasonHint}` }] }],
+            expectJson: true,
+            signal: aiGenAbort.signal
+          });
+          const parsed = extractJsonFromText(rawText);
+          const clean = sanitizeGeneratedPlan(parsed, forcedSunset);
+          if (clean.error) {
+            aiLastGenerated = null;
+            if (box) box.innerHTML = `<div class="rounded-xl bg-red-950/70 border border-red-500/50 p-3 text-red-200 leading-relaxed">⚠️ ${escHtml(clean.error)}</div>`;
+          } else {
+            aiLastGenerated = clean;
+            renderAiGenPreview(clean);
+          }
+        } catch (err) {
+          if (box) {
+            const msg = err && err.name === 'AbortError' ? '已停止生成。' : (err && err.message ? err.message : String(err));
+            box.innerHTML = `<div class="rounded-xl bg-red-950/70 border border-red-500/50 p-3 text-red-200 leading-relaxed">⚠️ ${escHtml(msg)}</div>`;
+          }
+        } finally {
+          aiGenAbort = null;
+          if (runBtn) runBtn.disabled = false;
+          if (stopBtn) stopBtn.classList.add('hidden');
+        }
+      }
+
+      function applyGeneratedPlan() {
+        if (!aiLastGenerated) return;
+        const { plan, store } = aiLastGenerated;
+        const planCopy = deepCopy(plan);
+        const storeCopy = deepCopy(store);
+        planCopy.id = genUid('plan');
+        gearChecks[planCopy.id] = new Set();
+        registerNewPlan(planCopy, storeCopy);
+        aiLastGenerated = null;
+        showToast(`✅ 已加入 AI 計劃「${planCopy.icon} ${planCopy.name}」！記得按 💾 保存修改`);
+        const box = document.getElementById('ai-gen-result');
+        if (box) {
+          box.innerHTML = `
+            <div class="rounded-xl bg-emerald-950/70 border border-emerald-500/50 p-3 space-y-2 text-[11px]">
+              <div class="font-extrabold text-emerald-300">✅ 已建立並切換至「${escHtml(planCopy.icon)} ${escHtml(planCopy.name)}」</div>
+              <div class="text-slate-300 leading-snug">你可以直接在地圖拖曳調整任何站點，或按下方按鈕把山徑／車路段吸附至真實山徑。</div>
+              <div class="grid grid-cols-2 gap-1.5">
+                <button type="button" data-ai-gen-act="snap" class="py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/50 text-sky-300 font-bold">🧲 吸附真實山徑</button>
+                <button type="button" data-ai-gen-act="save" class="py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold">💾 立即保存修改</button>
+              </div>
+            </div>`;
+        }
+      }
+
+      // --- TAB 3: REVIEW CURRENT PLAN ---
+      function renderAiReviewResult(parsed, fallbackText) {
+        const box = document.getElementById('ai-review-result');
+        if (!box) return;
+        if (!parsed || typeof parsed !== 'object' || (!parsed.verdict && !parsed.timing && !parsed.risks)) {
+          box.innerHTML = `<div class="rounded-xl bg-slate-800/80 border border-amber-400/40 p-3 text-slate-200">${renderAiMarkdown(fallbackText)}</div>`;
+          return;
+        }
+        const score = String(parsed.score || '需留意').trim();
+        const badgeCls = score === '安全'
+          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
+          : (score === '高風險' ? 'bg-red-500/25 text-red-200 border-red-400/60' : 'bg-amber-500/20 text-amber-200 border-amber-400/50');
+
+        const existingGear = new Set(getRiskInfo(currentActivity).gear.map(([, lbl]) => String(lbl).trim()));
+        const existingTips = new Set(getRiskInfo(currentActivity).tips.map(t => String(t).trim()));
+        const sugGear = [...new Set((Array.isArray(parsed.suggestedGear) ? parsed.suggestedGear : []).map(x => String(x || '').trim()).filter(x => x && !existingGear.has(x)))].slice(0, 8);
+        const sugTips = [...new Set((Array.isArray(parsed.suggestedTips) ? parsed.suggestedTips : []).map(x => String(x || '').trim()).filter(x => x && !existingTips.has(x)))].slice(0, 6);
+        const sugHazards = (Array.isArray(parsed.suggestedHazards) ? parsed.suggestedHazards : [])
+          .filter(h => h && typeof h === 'object' && isValidHkCoord(Number(h.lat), Number(h.lng)))
+          .slice(0, 4)
+          .map(h => ({
+            name: String(h.name || '建議警示區').trim().slice(0, 34),
+            lat: round5(Number(h.lat)), lng: round5(Number(h.lng)),
+            radius: Math.max(60, Math.min(1500, Math.round(Number(h.radius) || 200))),
+            desc: String(h.desc || '').trim().slice(0, 140)
+          }));
+
+        aiLastReview = { planId: currentActivity, sugGear, sugTips, sugHazards };
+
+        const improvements = Array.isArray(parsed.improvements)
+          ? parsed.improvements.map(x => String(x || '').trim()).filter(Boolean)
+          : (parsed.improvements ? [String(parsed.improvements)] : []);
+
+        const applyBtns = [];
+        if (sugGear.length) applyBtns.push(`<button type="button" data-ai-rev-apply="gear" class="w-full py-1.5 px-2.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/50 text-emerald-200 font-bold text-left">➕ 一鍵加入 ${sugGear.length} 項建議裝備：${escHtml(sugGear.join('、'))}</button>`);
+        if (sugTips.length) applyBtns.push(`<button type="button" data-ai-rev-apply="tips" class="w-full py-1.5 px-2.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 font-bold text-left">➕ 一鍵加入 ${sugTips.length} 條安全注意事項</button>`);
+        if (sugHazards.length) applyBtns.push(`<button type="button" data-ai-rev-apply="hazards" class="w-full py-1.5 px-2.5 rounded-lg bg-red-500/20 hover:bg-red-500/35 border border-red-400/50 text-red-200 font-bold text-left">➕ 一鍵加入 ${sugHazards.length} 個危險警示區（${escHtml(sugHazards.map(h => h.name).join('、'))}）</button>`);
+
+        box.innerHTML = `
+          <div class="rounded-xl bg-slate-800/80 border border-slate-700 p-3 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-xs font-extrabold text-white">📋 整體評估</div>
+              <span class="px-2 py-0.5 rounded-md border text-[10.5px] font-extrabold ${badgeCls}">${escHtml(score)}</span>
+            </div>
+            ${parsed.verdict ? `<div class="text-[11.5px] text-slate-200 leading-relaxed">${escHtml(parsed.verdict)}</div>` : ''}
+            ${parsed.timing ? `<div class="rounded-lg bg-slate-950/80 border border-slate-800 p-2.5 space-y-1"><div class="text-[10.5px] font-extrabold text-sky-300">⏱️ 時間與日落分析</div><div class="text-[11px] text-slate-300">${renderAiMarkdown(parsed.timing)}</div></div>` : ''}
+            ${parsed.risks ? `<div class="rounded-lg bg-slate-950/80 border border-slate-800 p-2.5 space-y-1"><div class="text-[10.5px] font-extrabold text-red-300">⚠️ 風險與盲點</div><div class="text-[11px] text-slate-300">${renderAiMarkdown(parsed.risks)}</div></div>` : ''}
+            ${improvements.length ? `<div class="rounded-lg bg-slate-950/80 border border-slate-800 p-2.5 space-y-1"><div class="text-[10.5px] font-extrabold text-emerald-300">💡 具體改善建議</div><ul class="list-disc pl-4 space-y-1 text-[11px] text-slate-200">${improvements.map(it => `<li>${escHtml(it)}</li>`).join('')}</ul></div>` : ''}
+            ${applyBtns.length ? `<div class="space-y-1.5 pt-1"><div class="text-[10px] font-bold text-slate-400">一鍵套用至目前計劃（可於「風險裝備」分頁檢視及修改）：</div>${applyBtns.join('')}</div>` : ''}
+          </div>`;
+      }
+
+      async function runAiReviewPlan() {
+        if (aiReviewAbort) return;
+        const note = (document.getElementById('ai-review-note') || {}).value || '';
+        const runBtn = document.getElementById('btn-ai-review-run');
+        const stopBtn = document.getElementById('btn-ai-review-stop');
+        const box = document.getElementById('ai-review-result');
+        if (runBtn) runBtn.disabled = true;
+        if (stopBtn) stopBtn.classList.remove('hidden');
+        if (box) box.innerHTML = `<div class="rounded-xl bg-slate-800/80 border border-amber-500/40 p-3 text-amber-300 flex items-center gap-2"><i class="fa-solid fa-spinner fa-spin"></i><span>Gemini 正在檢查時間、日落、風險與裝備缺口…</span></div>`;
+
+        aiReviewAbort = new AbortController();
+        try {
+          const system = `你是香港戶外安全審查專家。請分析以下計劃的時間安排、日落餘裕、關門時間、步速合理性、撤退方案、路線風險與裝備缺口，並只輸出一個合法 JSON 物件（使用香港繁體中文）。
+JSON 格式：
+{
+  "score": "安全 | 需留意 | 高風險",
+  "verdict": "2 句內總結評語",
+  "timing": "分析出發時間、總距離爬升、抵終點與日落差距及關門壓力",
+  "risks": "指出最關鍵的安全風險（地形、潮汐、天氣曝曬、撤退缺口等）",
+  "improvements": ["具體改善建議1", "具體改善建議2", "具體改善建議3"],
+  "suggestedGear": ["原本清單缺少且建議補充的裝備名稱（若無需補充請回傳空陣列）"],
+  "suggestedTips": ["原本缺少且實用的安全注意事項（若無需補充請回傳空陣列）"],
+  "suggestedHazards": [
+    { "name": "建議補充的危險區名稱", "lat": 22.40, "lng": 114.12, "radius": 200, "desc": "原因說明" }
+  ]
+}
+注意：suggestedHazards 的座標必須是真實香港座標（lat 22.15–22.56, lng 113.82–114.45）；若原本危險區已足夠可回傳空陣列。`;
+          const userText = `請檢查以下計劃：${note.trim() ? `\n使用者補充情況：${note.trim()}` : ''}\n\n${buildCurrentPlanContext()}`;
+          const rawText = await callGemini({
+            system,
+            contents: [{ role: 'user', parts: [{ text: userText }] }],
+            expectJson: true,
+            signal: aiReviewAbort.signal
+          });
+          const parsed = extractJsonFromText(rawText);
+          renderAiReviewResult(parsed, rawText);
+        } catch (err) {
+          if (box) {
+            const msg = err && err.name === 'AbortError' ? '已停止分析。' : (err && err.message ? err.message : String(err));
+            box.innerHTML = `<div class="rounded-xl bg-red-950/70 border border-red-500/50 p-3 text-red-200 leading-relaxed">⚠️ ${escHtml(msg)}</div>`;
+          }
+        } finally {
+          aiReviewAbort = null;
+          if (runBtn) runBtn.disabled = false;
+          if (stopBtn) stopBtn.classList.add('hidden');
+        }
+      }
+
+      function applyAiReviewSuggestion(kind, btn) {
+        if (!aiLastReview) return;
+        if (aiLastReview.planId !== currentActivity) {
+          showToast('你已切換到另一個計劃，請重新分析目前計劃');
+          return;
+        }
+        if (kind === 'gear' && aiLastReview.sugGear.length) {
+          const target = getEditableRiskTarget('gear');
+          const have = new Set(target.map(([, l]) => l));
+          let added = 0;
+          aiLastReview.sugGear.forEach(lbl => { if (!have.has(lbl)) { target.push([genUid('g'), lbl]); added++; } });
+          markDirty();
+          renderRisksTab();
+          showToast(`✅ 已加入 ${added} 項裝備至目前計劃`);
+        } else if (kind === 'tips' && aiLastReview.sugTips.length) {
+          const target = getEditableRiskTarget('tips');
+          const have = new Set(target);
+          let added = 0;
+          aiLastReview.sugTips.forEach(t => { if (!have.has(t)) { target.push(t); added++; } });
+          markDirty();
+          renderRisksTab();
+          showToast(`✅ 已加入 ${added} 條安全注意事項`);
+        } else if (kind === 'hazards' && aiLastReview.sugHazards.length) {
+          const target = getEditableRiskTarget('hazards');
+          aiLastReview.sugHazards.forEach(h => target.push(deepCopy(h)));
+          markDirty();
+          renderAll(false);
+          showToast(`✅ 已加入 ${aiLastReview.sugHazards.length} 個危險警示區至地圖`);
+        } else return;
+        if (btn) {
+          btn.disabled = true;
+          btn.className = 'w-full py-1.5 px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-400 font-bold text-left';
+          btn.textContent = '✅ 已套用至目前計劃（記得按 💾 保存修改）';
+        }
+      }
+
+      function bindAiEvents() {
+        const $ = id => document.getElementById(id);
+        const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
+
+        // Restore saved API key & model into settings controls
+        const savedKey = readAiStorage(AI_KEY_STORAGE);
+        if ($('ai-api-key') && savedKey) $('ai-api-key').value = savedKey;
+        const savedModel = readAiStorage(AI_MODEL_STORAGE, AI_DEFAULT_MODEL);
+        const sel = $('ai-model-select');
+        const customInp = $('ai-model-custom');
+        if (sel) {
+          const hasOpt = Array.from(sel.options).some(o => o.value === savedModel);
+          if (hasOpt) sel.value = savedModel;
+          else if (savedModel) { sel.value = '__custom__'; if (customInp) { customInp.value = savedModel; customInp.classList.remove('hidden'); } }
+        }
+        syncAiKeyBadge();
+
+        on('btn-toggle-ai', 'click', () => { if (isAiDrawerOpen()) closeAiDrawer(); else openAiDrawer(); });
+        on('btn-sidebar-ai', 'click', () => openAiDrawer());
+        on('btn-ai-close', 'click', closeAiDrawer);
+        on('btn-ai-settings', 'click', () => {
+          const p = $('ai-settings-panel');
+          if (p) p.classList.toggle('hidden');
+        });
+
+        on('btn-ai-key-vis', 'click', () => {
+          const inp = $('ai-api-key');
+          if (!inp) return;
+          inp.type = inp.type === 'password' ? 'text' : 'password';
+        });
+        on('btn-ai-key-save', 'click', () => {
+          const val = ($('ai-api-key') ? $('ai-api-key').value : '').trim();
+          if (!val) { setAiSettingsMsg('請貼上有效的 Gemini API 金鑰。', 'err'); return; }
+          writeAiStorage(AI_KEY_STORAGE, val);
+          syncAiKeyBadge();
+          setAiSettingsMsg('✅ 已儲存金鑰於本機瀏覽器。', 'ok');
+          showToast('✅ Gemini API 金鑰已儲存（僅存本機）');
+        });
+        on('btn-ai-key-clear', 'click', () => {
+          writeAiStorage(AI_KEY_STORAGE, '');
+          if ($('ai-api-key')) $('ai-api-key').value = '';
+          syncAiKeyBadge();
+          setAiSettingsMsg('已清除本機儲存的 API 金鑰。', 'info');
+          showToast('🗑️ 已清除 Gemini API 金鑰');
+        });
+        on('ai-model-select', 'change', () => {
+          if (!sel) return;
+          const isCust = sel.value === '__custom__';
+          if (customInp) customInp.classList.toggle('hidden', !isCust);
+          if (!isCust) writeAiStorage(AI_MODEL_STORAGE, sel.value);
+          syncAiKeyBadge();
+        });
+        on('ai-model-custom', 'change', () => {
+          if (customInp && customInp.value.trim()) {
+            writeAiStorage(AI_MODEL_STORAGE, customInp.value.trim());
+            syncAiKeyBadge();
+          }
+        });
+        on('btn-ai-test-key', 'click', testAndLoadAiModels);
+
+        on('ai-tab-chat', 'click', () => setAiTab('chat'));
+        on('ai-tab-gen', 'click', () => setAiTab('gen'));
+        on('ai-tab-review', 'click', () => setAiTab('review'));
+
+        // Chat events
+        on('btn-ai-chat-send', 'click', () => sendAiChat());
+        on('btn-ai-chat-stop', 'click', () => { if (aiChatAbort) aiChatAbort.abort(); });
+        on('btn-ai-chat-clear', 'click', () => {
+          if (aiChatAbort) aiChatAbort.abort();
+          aiChatsByPlan[currentActivity] = [];
+          renderAiChat();
+          showToast('已清除目前計劃的 AI 對話紀錄');
+        });
+        on('ai-chat-input', 'keydown', e => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+            e.preventDefault();
+            sendAiChat();
+          }
+        });
+        on('ai-chat-messages', 'click', e => {
+          const q = e.target.closest('[data-ai-quick]');
+          if (q) sendAiChat(q.dataset.aiQuick);
+        });
+
+        // Plan Generator events
+        on('ai-panel-gen', 'click', e => {
+          const sample = e.target.closest('[data-ai-gen-sample]');
+          if (sample && $('ai-gen-prompt')) {
+            $('ai-gen-prompt').value = sample.dataset.aiGenSample;
+            $('ai-gen-prompt').focus();
+            return;
+          }
+          const act = e.target.closest('[data-ai-gen-act]');
+          if (!act) return;
+          const a = act.dataset.aiGenAct;
+          if (a === 'apply') applyGeneratedPlan();
+          else if (a === 'regen') runAiGeneratePlan();
+          else if (a === 'snap') snapAllVisible();
+          else if (a === 'save') saveEditsToStorage(false);
+        });
+        on('btn-ai-gen-run', 'click', runAiGeneratePlan);
+        on('btn-ai-gen-stop', 'click', () => { if (aiGenAbort) aiGenAbort.abort(); });
+
+        // Plan Review events
+        on('btn-ai-review-run', 'click', runAiReviewPlan);
+        on('btn-ai-review-stop', 'click', () => { if (aiReviewAbort) aiReviewAbort.abort(); });
+        on('ai-review-note', 'keydown', e => {
+          if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); runAiReviewPlan(); }
+        });
+        on('ai-review-result', 'click', e => {
+          const b = e.target.closest('[data-ai-rev-apply]');
+          if (b && !b.disabled) applyAiReviewSuggestion(b.dataset.aiRevApply, b);
+        });
+
+        document.addEventListener('keydown', e => {
+          if (e.key === 'Escape' && isAiDrawerOpen() && !isPlanManagerOpen()) closeAiDrawer();
+        });
+      }
 
       // =========================================================================
       // 15. BOOT SEQUENCE
