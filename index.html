@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>香港三大戶外活動整合互動路線規劃系統（全綑坪洲・萬丈布溯澗・三大連走版）</title>
+  <title>香港戶外活動整合互動路線規劃系統（可自訂計劃）</title>
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -311,12 +311,12 @@
             <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
               零殘留・高密度實測
             </span>
-            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40">
-              3合1 整合版
+            <span id="plan-count-badge" class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40">
+              3 個計劃
             </span>
           </div>
           <h1 class="text-sm sm:text-base font-extrabold text-white mt-1 leading-tight">
-            香港三大戶外活動整合規劃系統
+            香港戶外活動整合規劃系統
           </h1>
         </div>
         <button id="btn-close-sidebar" type="button" class="p-2 text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition" title="收合側欄" aria-label="收合側欄">
@@ -324,18 +324,8 @@
         </button>
       </div>
 
-      <!-- 3 Main Activities Switcher -->
-      <div class="grid grid-cols-3 bg-slate-800/90 p-1 rounded-xl border border-slate-700 gap-1 text-[11px]">
-        <button type="button" data-act="pengchau" class="act-btn py-1.5 px-1 rounded-lg font-bold bg-emerald-500 text-slate-950 shadow transition truncate">
-          🏊 全綑坪洲
-        </button>
-        <button type="button" data-act="mancheungpo" class="act-btn py-1.5 px-1 rounded-lg font-semibold text-slate-300 hover:text-white transition truncate">
-          🌊 萬丈布溯澗
-        </button>
-        <button type="button" data-act="samtai" class="act-btn py-1.5 px-1 rounded-lg font-semibold text-slate-300 hover:text-white transition truncate">
-          🏃 三大連走
-        </button>
-      </div>
+      <!-- Dynamic Plan Switcher (add / delete / reorder via 計劃管理) -->
+      <div id="plan-switcher" class="grid bg-slate-800/90 p-1 rounded-xl border border-slate-700 gap-1 text-[11px]" style="grid-template-columns:repeat(auto-fill,minmax(104px,1fr));"></div>
 
       <!-- Dynamic Alert Banner -->
       <div id="alert-banner" class="hidden p-2.5 rounded-xl bg-red-950/90 border border-red-500 text-red-100 text-[11px] space-y-1.5">
@@ -677,6 +667,17 @@
 
   </main>
 
+  <!-- Plan Manager Modal (新增／複製／改名／排序／刪除計劃) -->
+  <div id="plan-modal" class="hidden fixed inset-0 z-[2000] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="w-full max-w-[460px] max-h-[88vh] bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between shrink-0">
+        <div class="text-sm font-extrabold text-white"><i class="fa-solid fa-layer-group text-emerald-400 mr-1.5"></i>計劃管理</div>
+        <button type="button" id="btn-plan-modal-close" class="p-1.5 text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg" aria-label="關閉"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div id="plan-modal-body" class="flex-1 overflow-y-auto custom-scroll p-4 space-y-3 text-[11px]"></div>
+    </div>
+  </div>
+
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
@@ -721,6 +722,15 @@
         mancheungpo: new Set(),
         samtai: stState.gearChecked
       };
+
+      // Plan Registry: built-in plans (with hand-tuned builders) + user-created plans
+      const BUILTIN_PLAN_IDS = ['pengchau', 'mancheungpo', 'samtai'];
+      let planOrder = [...BUILTIN_PLAN_IDS];   // visible plans in display order (deleted built-ins are removed)
+      let customPlans = {};                    // planId -> { id, icon, name, pace, sunset, focus, hazards, gear, tips }
+      let planOverrides = {};                  // builtinId -> { icon?, name?, hazards?, gear?, tips? }
+      let lastDeletedPlan = null;              // session-only snapshot for "復原刪除"
+      let risksEditMode = false;
+      let pendingMapPick = null;               // one-shot map click callback (e.g. placing a hazard zone)
 
       // UI & Editing States
       let labelMode = 'compact';    // 'compact' | 'full' | 'hidden'
@@ -840,34 +850,34 @@
       }
 
       function getCurrentConfigKey() {
+        if (customPlans[currentActivity]) return `plan:${currentActivity}`;
         if (currentActivity === 'pengchau') return `pengchau:${pcState.mode}:${pcState.style}`;
         if (currentActivity === 'mancheungpo') return `mancheungpo:${mcpState.mode}`;
         return `samtai:${stState.mode}`;
       }
 
       function syncActivityButtonsUI() {
-        document.querySelectorAll('.act-btn').forEach(b => {
-          const isAct = b.dataset.act === currentActivity;
-          b.className = isAct
-            ? 'act-btn py-1.5 px-1 rounded-lg font-bold bg-emerald-500 text-slate-950 shadow transition truncate'
-            : 'act-btn py-1.5 px-1 rounded-lg font-semibold text-slate-300 hover:text-white transition truncate';
-        });
+        renderPlanSwitcher();
       }
 
       function buildPersistPayload() {
+        const gear = {};
+        Object.keys(gearChecks).forEach(k => { if (k !== 'samtai') gear[k] = Array.from(gearChecks[k]); });
         return {
-          version: 2,
+          version: 3,
           savedAt: new Date().toLocaleTimeString('zh-Hant', { hour12: false }),
           currentActivity,
           editableStore,
+          plans: {
+            order: [...planOrder],
+            custom: JSON.parse(JSON.stringify(customPlans)),
+            overrides: JSON.parse(JSON.stringify(planOverrides))
+          },
           params: {
             pcState: { ...pcState },
             mcpState: { ...mcpState },
             stState: { ...stState, gearChecked: Array.from(stState.gearChecked) },
-            gear: {
-              pengchau: Array.from(gearChecks.pengchau),
-              mancheungpo: Array.from(gearChecks.mancheungpo)
-            }
+            gear
           }
         };
       }
@@ -976,14 +986,25 @@
           editableStore[k] = JSON.parse(JSON.stringify(parsed.editableStore[k]));
         });
 
+        if (parsed.plans && typeof parsed.plans === 'object') {
+          customPlans = parsed.plans.custom && typeof parsed.plans.custom === 'object' ? JSON.parse(JSON.stringify(parsed.plans.custom)) : {};
+          planOverrides = parsed.plans.overrides && typeof parsed.plans.overrides === 'object' ? JSON.parse(JSON.stringify(parsed.plans.overrides)) : {};
+          const ord = Array.isArray(parsed.plans.order) ? parsed.plans.order : [...BUILTIN_PLAN_IDS];
+          planOrder = ord.filter((id, i) => ord.indexOf(id) === i && (BUILTIN_PLAN_IDS.includes(id) || customPlans[id]));
+          Object.keys(customPlans).forEach(id => { if (!planOrder.includes(id)) planOrder.push(id); });
+        } else {
+          customPlans = {};
+          planOverrides = {};
+          planOrder = [...BUILTIN_PLAN_IDS];
+        }
+
         if (parsed.currentActivity) {
           const legacyMap = { saikung: 'pengchau', macwilson: 'mancheungpo' };
           const mappedAct = legacyMap[parsed.currentActivity] || parsed.currentActivity;
-          if (['pengchau', 'mancheungpo', 'samtai'].includes(mappedAct)) {
-            currentActivity = mappedAct;
-            syncActivityButtonsUI();
-          }
+          if (planOrder.includes(mappedAct)) currentActivity = mappedAct;
         }
+        if (!planOrder.includes(currentActivity) && planOrder.length) currentActivity = planOrder[0];
+        syncActivityButtonsUI();
 
         if (parsed.params) {
           if (parsed.params.pcState) Object.assign(pcState, parsed.params.pcState);
@@ -995,8 +1016,8 @@
             gearChecks.samtai = stState.gearChecked;
           }
           if (parsed.params.gear) {
-            ['pengchau', 'mancheungpo'].forEach(k => {
-              if (Array.isArray(parsed.params.gear[k])) gearChecks[k] = new Set(parsed.params.gear[k]);
+            Object.keys(parsed.params.gear).forEach(k => {
+              if (k !== 'samtai' && Array.isArray(parsed.params.gear[k])) gearChecks[k] = new Set(parsed.params.gear[k]);
             });
           }
         }
@@ -1072,6 +1093,10 @@
       }
 
       function resetCurrentEdits() {
+        if (customPlans[currentActivity]) {
+          showToast('自訂計劃沒有系統預設版本；如要撤銷改動請按 ↩️ 上一步');
+          return;
+        }
         const key = getCurrentConfigKey();
         if (editableStore[key]) pushEditUndo();
         delete editableStore[key];
@@ -1671,6 +1696,22 @@
         return finalizeActivity('samtai', days, escapes, hazards, stState.pace, 0, getSunsetMins(stState.sunset), 'RUN');
       }
 
+      // --- USER-CREATED PLANS (fully editable: days, nodes, escapes, hazards, gear, tips) ---
+      function buildCustomPlanData(plan) {
+        const cfgKey = `plan:${plan.id}`;
+        if (!editableStore[cfgKey]) {
+          editableStore[cfgKey] = {
+            days: [{ id: 'D1', title: plan.name || '第 1 天', baseStart: '08:00', nodes: [] }],
+            escapes: [], customRoutes: [], customMarkers: []
+          };
+        }
+        const store = editableStore[cfgKey];
+        if (!store.days.length) store.days.push({ id: 'D1', title: plan.name || '第 1 天', baseStart: '08:00', nodes: [] });
+        const ids = store.days.map(d => d.id);
+        const focus = plan.focus && (plan.focus === 'ALL' || ids.includes(plan.focus)) ? plan.focus : 'ALL';
+        return finalizeActivity(plan.id, store.days, store.escapes, plan.hazards || [], Number(plan.pace) || 1, 0, getSunsetMins(plan.sunset || 'winter'), focus);
+      }
+
       // Unified Schedule Calculator & Editable Store Synchronizer
       function finalizeActivity(actKey, defaultDays, defaultEscapes, hazards, pace, startOffset, sunsetMins, focusId, segMult = {}) {
         const cfgKey = getCurrentConfigKey();
@@ -1686,6 +1727,16 @@
         const workingEscapes = editableStore[cfgKey].escapes;
         const workingCustomRoutes = editableStore[cfgKey].customRoutes || (editableStore[cfgKey].customRoutes = []);
         const workingCustomMarkers = editableStore[cfgKey].customMarkers || (editableStore[cfgKey].customMarkers = []);
+
+        // Built-in plans: keep start time / low tide in sync with the sidebar controls
+        if (!customPlans[actKey]) {
+          workingDays.forEach(wd => {
+            const def = defaultDays.find(d => d.id === wd.id);
+            if (!def) return;
+            wd.baseStart = def.baseStart;
+            if (def.lowTide !== undefined) wd.lowTide = def.lowTide;
+          });
+        }
 
         const alerts = [];
         let grandDist = 0;
@@ -1773,10 +1824,10 @@
         });
 
         const visibleDays = focusId === 'ALL' ? days : days.filter(d => d.id === focusId);
-        const lastVisible = visibleDays[visibleDays.length - 1];
+        const lastVisible = [...visibleDays].reverse().find(d => d.nodes.length) || visibleDays[visibleDays.length - 1];
 
         return {
-          actKey, days, visibleDays,
+          actKey, days, visibleDays, focusId,
           escapes: workingEscapes,
           customRoutes: workingCustomRoutes,
           customMarkers: workingCustomMarkers,
@@ -1794,9 +1845,13 @@
       function renderAll(fitBounds = false) {
         abortAndClearAllLayers();
 
-        if (currentActivity === 'pengchau') liveData = buildPengChauData();
+        if (customPlans[currentActivity]) liveData = buildCustomPlanData(customPlans[currentActivity]);
+        else if (currentActivity === 'pengchau') liveData = buildPengChauData();
         else if (currentActivity === 'mancheungpo') liveData = buildManCheungPoData();
         else liveData = buildSamTaiData();
+
+        const ov = planOverrides[currentActivity];
+        if (!customPlans[currentActivity] && ov && Array.isArray(ov.hazards)) liveData.hazards = ov.hazards;
 
         syncEditTargetDaySelect();
         renderTopFocusBar();
@@ -1869,8 +1924,8 @@
         });
 
         const z = map.getZoom();
-        const activeFocusVal = currentActivity === 'pengchau' ? 'PC' : (currentActivity === 'mancheungpo' ? 'MCP' : 'RUN');
-        const isOverview = activeFocusVal === 'ALL';
+        const activeFocusVal = liveData.focusId || 'ALL';
+        const isOverview = activeFocusVal === 'ALL' && liveData.visibleDays.length > 1;
 
         let activeStepNode = null;
         if (currentActivity === 'pengchau') {
@@ -2530,8 +2585,45 @@
         return d ? d.nodes.find(n => n.uid === uid) : null;
       };
       const genUid = prefix => `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-      const activeFocusId = () => ACTIVITY_META[currentActivity].focus;
-      const getActState = () => currentActivity === 'pengchau' ? pcState : (currentActivity === 'mancheungpo' ? mcpState : stState);
+      const activeFocusId = () => (liveData && liveData.focusId) || 'ALL';
+      const getActState = () => customPlans[currentActivity] || (currentActivity === 'pengchau' ? pcState : (currentActivity === 'mancheungpo' ? mcpState : stState));
+      const isCustomPlan = id => !!customPlans[id];
+      const visiblePlanIds = () => planOrder.filter(id => BUILTIN_PLAN_IDS.includes(id) || customPlans[id]);
+
+      function getPlanMeta(id) {
+        if (customPlans[id]) {
+          const p = customPlans[id];
+          return { icon: p.icon || '📍', name: p.name || '未命名計劃', focus: p.focus || 'ALL', custom: true };
+        }
+        const base = ACTIVITY_META[id] || { icon: '📍', name: id, focus: 'ALL' };
+        const ov = planOverrides[id] || {};
+        return { icon: ov.icon || base.icon, name: ov.name || base.name, focus: base.focus, custom: false };
+      }
+
+      function getRiskInfo(id) {
+        if (customPlans[id]) {
+          const p = customPlans[id];
+          return { gear: p.gear || [], tips: p.tips || [] };
+        }
+        const base = RISK_INFO[id] || { gear: [], tips: [] };
+        const ov = planOverrides[id] || {};
+        return { gear: Array.isArray(ov.gear) ? ov.gear : base.gear, tips: Array.isArray(ov.tips) ? ov.tips : base.tips };
+      }
+
+      // Returns the mutable container for hazards/gear/tips of the current plan (copy-on-write for built-ins)
+      function getEditableRiskTarget(field) {
+        if (customPlans[currentActivity]) {
+          const p = customPlans[currentActivity];
+          if (!Array.isArray(p[field])) p[field] = [];
+          return p[field];
+        }
+        const ov = planOverrides[currentActivity] || (planOverrides[currentActivity] = {});
+        if (!Array.isArray(ov[field])) {
+          const src = field === 'hazards' ? (liveData ? liveData.hazards : []) : getRiskInfo(currentActivity)[field];
+          ov[field] = JSON.parse(JSON.stringify(src || []));
+        }
+        return ov[field];
+      }
       const isTypingTarget = el => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
 
       function estimateMins(segType, a, b) {
@@ -2608,11 +2700,11 @@
       // =========================================================================
       function renderTopFocusBar() {
         const bar = document.getElementById('focus-bar');
-        const meta = ACTIVITY_META[currentActivity];
-        const day = liveData.days[0];
+        const meta = getPlanMeta(currentActivity);
+        const day = liveData.visibleDays.length === 1 ? liveData.visibleDays[0] : null;
         bar.innerHTML = `
           <button type="button" id="btn-focus-fit" class="whitespace-nowrap px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold shadow shrink-0 transition" title="縮放至全線">
-            ${meta.icon} ${escHtml(day ? day.title : meta.name)}
+            ${escHtml(meta.icon)} ${escHtml(day && !meta.custom ? day.title : meta.name)}
           </button>
           <span class="whitespace-nowrap px-2 py-1 rounded-lg bg-slate-800 text-[10.5px] font-mono text-slate-300 shrink-0">${liveData.grandDist}km · +${liveData.grandGain}m · 抵 ${liveData.finalEta}</span>
         `;
@@ -2673,11 +2765,59 @@
           ${ctlRow('日落參考', ctlSeg('sunset', [['winter', '冬 17:40'], ['spring', '春秋 18:20'], ['summer', '夏 19:00']], st.sunset))}`;
       }
 
+      function renderPlanHeaderRow() {
+        const meta = getPlanMeta(currentActivity);
+        return `
+          <div class="flex items-center gap-1.5 bg-slate-800/70 border border-slate-700/70 rounded-xl p-1.5">
+            <input type="text" data-planfield="icon" value="${escHtml(meta.icon)}" maxlength="4" title="計劃圖示（可輸入任何 emoji）" class="w-10 text-center bg-slate-900 border border-slate-700 rounded-lg px-1 py-1 text-[13px] focus:outline-none focus:border-emerald-400">
+            <input type="text" data-planfield="name" value="${escHtml(meta.name)}" placeholder="計劃名稱" title="計劃名稱（修改後按 Enter 或點擊其他位置）" class="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11.5px] font-bold text-white focus:outline-none focus:border-emerald-400">
+            <button type="button" data-planaction="duplicate" title="複製目前計劃為新計劃（可任意編輯）" class="shrink-0 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-sky-300 text-[11px] font-bold">📋 複製</button>
+            <button type="button" data-planaction="manage" title="新增／刪除／排序計劃" class="shrink-0 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-emerald-300 text-[11px] font-bold">⚙️</button>
+          </div>`;
+      }
+
+      function renderCustomPlanControls(plan) {
+        const store = getStore();
+        const days = store ? store.days : [];
+        const focus = liveData.focusId || 'ALL';
+        const totalNodes = days.reduce((s, d) => s + d.nodes.length, 0);
+        const focusRow = days.length > 1
+          ? ctlRow('地圖顯示日程', ctlSeg('focus', [['ALL', '全部'], ...days.map(d => [d.id, d.id])], focus))
+          : '';
+        const dayRows = days.map((d, i) => `
+          <div class="flex items-center gap-1 bg-slate-900/80 border border-slate-700/70 rounded-lg p-1">
+            <span class="shrink-0 px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-black font-mono">${escHtml(d.id)}</span>
+            <input type="text" data-dayfield="title" data-day="${escHtml(d.id)}" value="${escHtml(d.title || '')}" placeholder="日程名稱" class="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-[10.5px] text-white focus:outline-none focus:border-emerald-400">
+            <input type="time" data-dayfield="baseStart" data-day="${escHtml(d.id)}" value="${escHtml(d.baseStart || '08:00')}" title="此日出發時間" class="shrink-0 w-[96px] bg-slate-950 border border-slate-700 rounded px-1 py-0.5 text-[10.5px] font-mono text-white focus:outline-none focus:border-emerald-400">
+            <button type="button" data-dayaction="up" data-day="${escHtml(d.id)}" ${i === 0 ? 'disabled' : ''} class="shrink-0 px-1 text-slate-400 hover:text-white disabled:opacity-30" title="上移">▲</button>
+            <button type="button" data-dayaction="down" data-day="${escHtml(d.id)}" ${i === days.length - 1 ? 'disabled' : ''} class="shrink-0 px-1 text-slate-400 hover:text-white disabled:opacity-30" title="下移">▼</button>
+            <button type="button" data-dayaction="delete" data-day="${escHtml(d.id)}" ${days.length <= 1 ? 'disabled' : ''} class="shrink-0 px-1 text-red-400 hover:text-red-300 disabled:opacity-30" title="刪除此日程（可按 ↩️ 上一步復原）">🗑️</button>
+          </div>`).join('');
+        return `
+          ${ctlRow('步速倍率', `<input type="range" min="0.8" max="1.4" step="0.05" data-ctlinput="pace" value="${Number(plan.pace) || 1}" class="w-full accent-emerald-500">`, `<span id="pace-val">${(Number(plan.pace) || 1).toFixed(2)}x</span>`)}
+          ${ctlRow('日落參考', ctlSeg('sunset', [['winter', '冬 17:40'], ['spring', '春秋 18:20'], ['summer', '夏 19:00']], plan.sunset || 'winter'))}
+          ${focusRow}
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-[10.5px]">
+              <span class="font-bold text-slate-300">日程（${days.length}）</span>
+              <button type="button" data-dayaction="add" class="px-2 py-0.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/50 text-emerald-300 font-bold">➕ 新增一天</button>
+            </div>
+            ${dayRows}
+          </div>
+          ${totalNodes === 0 ? `
+            <div class="p-2.5 rounded-lg bg-sky-950/60 border border-sky-500/50 text-[10.5px] text-sky-100 leading-snug space-y-1.5">
+              <div>📍 這個計劃還沒有站點。開啟加點工具後，在地圖上逐點點擊即可畫出主線；點擊站點可改名、設定時間、關門及備註。</div>
+              <button type="button" data-planaction="startdraw" class="w-full py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold">➕ 開始在地圖加站點</button>
+            </div>` : ''}`;
+      }
+
       function renderActivityControls() {
         const wrap = document.getElementById('activity-controls');
-        let html = '';
-        if (currentActivity === 'pengchau') {
-          html = `
+        let html = renderPlanHeaderRow();
+        if (customPlans[currentActivity]) {
+          html += renderCustomPlanControls(customPlans[currentActivity]);
+        } else if (currentActivity === 'pengchau') {
+          html += `
             ${ctlRow('路線模式', ctlSeg('mode', [['A', 'A 全島＋大利島'], ['B', 'B 本島精華']], pcState.mode))}
             ${ctlRow('綑邊方式', ctlSeg('style', [['swim', '🏊 泳綑'], ['dry', '🪨 乾綑']], pcState.style))}
             ${ctlTimeAndPace(pcState, ctlRow('乾潮時間', `<input type="time" data-ctlinput="lowTide" value="${toHHMM(pcState.lowTide)}" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] font-mono text-cyan-300 focus:outline-none focus:border-cyan-400">`))}`;
@@ -2687,13 +2827,13 @@
             : (mcpState.flow === 'low'
               ? '<div class="p-2 rounded-lg bg-slate-800 border border-slate-600 text-[10.5px] text-slate-300 leading-snug">💧 水量低：石面較乾，溯澗段時間 ×0.9；瀑布氣勢較弱。</div>'
               : '');
-          html = `
+          html += `
             ${ctlRow('路線模式', ctlSeg('mode', [['A', 'A 全澗・出龍仔'], ['C', 'C 全澗・返大澳'], ['B', 'B 三潭半日']], mcpState.mode))}
             ${ctlRow('澗水量（前 48 小時雨量）', ctlSeg('flow', [['low', '💧 低'], ['normal', '🌊 正常'], ['high', '⚠️ 高']], mcpState.flow), mcpState.flow === 'high' ? '溯澗 ×1.35' : (mcpState.flow === 'low' ? '溯澗 ×0.9' : '溯澗 ×1.0'))}
             ${flowNote}
             ${ctlTimeAndPace(mcpState, ctlRow('路線長度', `<div class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] font-mono text-sky-300">${liveData.grandDist} km</div>`))}`;
         } else {
-          html = `
+          html += `
             ${ctlRow('路線模式', ctlSeg('mode', [['A', 'A 完整 25.5k'], ['B', 'B 兩大 16.8k'], ['C', 'C 單山 9.2k']], stState.mode))}
             ${ctlTimeAndPace(stState, ctlRow('日落關門', `<div class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] font-mono text-amber-300">${liveData.sunsetStr}</div>`))}`;
         }
@@ -2702,7 +2842,7 @@
 
       function onActivityControl(key, rawVal) {
         const st = getActState();
-        const structural = ['mode', 'style'].includes(key);
+        const structural = ['mode', 'style', 'focus'].includes(key);
         if (typeof st[key] === 'number') st[key] = Number(rawVal);
         else st[key] = rawVal;
         if (structural) {
@@ -2790,60 +2930,222 @@
 
       function renderRisksTab() {
         const wrap = document.getElementById('risks-content');
-        const info = RISK_INFO[currentActivity];
-        const checked = gearChecks[currentActivity];
+        const info = getRiskInfo(currentActivity);
+        const checked = gearChecks[currentActivity] || (gearChecks[currentActivity] = new Set());
         const doneCnt = info.gear.filter(([id]) => checked.has(id)).length;
+        const ed = risksEditMode;
+        const inCls = 'bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-[10.5px] text-white focus:outline-none focus:border-amber-400';
+        const builtinWithOverride = !customPlans[currentActivity] && planOverrides[currentActivity] &&
+          ['hazards', 'gear', 'tips'].some(f => Array.isArray(planOverrides[currentActivity][f]));
 
-        const hazardsHtml = liveData.hazards.length
-          ? liveData.hazards.map((hz, i) => `
-              <button type="button" data-hz="${i}" class="hz-card w-full text-left rounded-xl border border-red-500/40 bg-red-950/30 hover:bg-red-950/50 p-2.5 space-y-1 transition">
-                <div class="text-[11.5px] font-bold text-red-300"><i class="fa-solid fa-triangle-exclamation mr-1"></i>${escHtml(hz.name)}</div>
-                <div class="text-[10.5px] text-slate-300 leading-snug">${escHtml(hz.desc)}</div>
-              </button>`).join('')
-          : '<div class="text-[11px] text-slate-500">此活動未設定地圖風險區。</div>';
+        const editBar = `
+          <div class="flex items-center justify-between gap-2 bg-slate-800/75 border border-slate-700/70 rounded-xl p-1.5">
+            <span class="text-[10.5px] text-slate-300 pl-1">${ed ? '✏️ 編輯中：修改後點擊其他位置即自動套用' : '風險區、裝備清單及守則皆可自訂'}</span>
+            <div class="flex gap-1 shrink-0">
+              ${ed && builtinWithOverride ? `<button type="button" data-risk-act="reset-builtin" class="px-2 py-1 rounded-lg bg-slate-900 hover:bg-red-900 text-red-300 text-[10.5px] font-bold" title="還原為系統內建的風險區、裝備及守則">🔄 內建預設</button>` : ''}
+              <button type="button" data-risk-act="toggle-edit" class="px-2 py-1 rounded-lg ${ed ? 'bg-emerald-500 text-slate-950 font-extrabold' : 'bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-300 font-bold'} text-[10.5px]">${ed ? '✅ 完成' : '✏️ 編輯'}</button>
+            </div>
+          </div>`;
 
+        let hazardsHtml;
+        if (ed) {
+          hazardsHtml = liveData.hazards.map((hz, i) => `
+            <div class="rounded-xl border border-red-500/40 bg-red-950/30 p-2 space-y-1">
+              <div class="flex items-center gap-1">
+                <input type="text" data-hz-field="name" data-hz="${i}" value="${escHtml(hz.name)}" placeholder="風險區名稱" class="flex-1 min-w-0 ${inCls}">
+                <label class="shrink-0 text-[9.5px] text-slate-400 flex items-center gap-0.5">半徑<input type="number" min="20" step="10" data-hz-field="radius" data-hz="${i}" value="${Number(hz.radius) || 150}" class="w-14 ${inCls} font-mono">m</label>
+              </div>
+              <textarea rows="2" data-hz-field="desc" data-hz="${i}" placeholder="風險說明" class="w-full ${inCls}">${escHtml(hz.desc || '')}</textarea>
+              <div class="grid grid-cols-3 gap-1">
+                <button type="button" data-risk-act="hz-locate" data-hz="${i}" class="py-1 rounded-lg bg-slate-900 hover:bg-slate-700 text-sky-300 text-[10px] font-bold">🔍 定位</button>
+                <button type="button" data-risk-act="hz-move" data-hz="${i}" class="py-1 rounded-lg bg-slate-900 hover:bg-slate-700 text-amber-300 text-[10px] font-bold">📍 點地圖移位</button>
+                <button type="button" data-risk-act="hz-del" data-hz="${i}" class="py-1 rounded-lg bg-red-950/80 hover:bg-red-900 text-red-300 text-[10px] font-bold">🗑️ 刪除</button>
+              </div>
+            </div>`).join('') + `
+            <button type="button" data-risk-act="hz-add" class="w-full py-1.5 rounded-xl border border-dashed border-red-400/60 text-red-300 hover:bg-red-950/40 text-[10.5px] font-bold">➕ 新增風險區（之後點擊地圖放置）</button>`;
+        } else {
+          hazardsHtml = liveData.hazards.length
+            ? liveData.hazards.map((hz, i) => `
+                <button type="button" data-hz="${i}" class="hz-card w-full text-left rounded-xl border border-red-500/40 bg-red-950/30 hover:bg-red-950/50 p-2.5 space-y-1 transition">
+                  <div class="text-[11.5px] font-bold text-red-300"><i class="fa-solid fa-triangle-exclamation mr-1"></i>${escHtml(hz.name)}</div>
+                  <div class="text-[10.5px] text-slate-300 leading-snug">${escHtml(hz.desc)}</div>
+                </button>`).join('')
+            : '<div class="text-[11px] text-slate-500">此計劃未設定地圖風險區。</div>';
+        }
+
+        const gearHtml = ed
+          ? info.gear.map(([id, label], i) => `
+              <div class="flex items-center gap-1">
+                <input type="text" data-gear-label="${i}" value="${escHtml(label)}" class="flex-1 min-w-0 ${inCls}">
+                <button type="button" data-risk-act="gear-del" data-idx="${i}" class="shrink-0 px-1.5 text-red-400 hover:text-red-300" title="刪除">🗑️</button>
+              </div>`).join('') + `
+              <div class="flex items-center gap-1 pt-1">
+                <input type="text" id="new-gear-input" placeholder="新增裝備項目…" class="flex-1 min-w-0 ${inCls}">
+                <button type="button" data-risk-act="gear-add" class="shrink-0 px-2 py-0.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10.5px] font-extrabold">➕</button>
+              </div>`
+          : (info.gear.length ? info.gear.map(([id, label]) => `
+              <label class="flex items-center gap-2 px-2 py-1 rounded-lg bg-slate-900/70 hover:bg-slate-900 cursor-pointer text-[11px] ${checked.has(id) ? 'text-emerald-300 line-through decoration-emerald-500/60' : 'text-slate-200'}">
+                <input type="checkbox" data-gear="${escHtml(id)}" ${checked.has(id) ? 'checked' : ''} class="w-3.5 h-3.5 accent-emerald-500 rounded">
+                <span>${escHtml(label)}</span>
+              </label>`).join('') : '<div class="text-[11px] text-slate-500">尚未設定裝備清單，按上方 ✏️ 編輯新增。</div>');
+
+        const tipsHtml = ed
+          ? info.tips.map((t, i) => `
+              <div class="flex items-start gap-1">
+                <textarea rows="2" data-tip="${i}" class="flex-1 min-w-0 ${inCls}">${escHtml(t)}</textarea>
+                <button type="button" data-risk-act="tip-del" data-idx="${i}" class="shrink-0 px-1.5 pt-1 text-red-400 hover:text-red-300" title="刪除">🗑️</button>
+              </div>`).join('') + `
+              <div class="flex items-center gap-1 pt-1">
+                <input type="text" id="new-tip-input" placeholder="新增安全守則…" class="flex-1 min-w-0 ${inCls}">
+                <button type="button" data-risk-act="tip-add" class="shrink-0 px-2 py-0.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[10.5px] font-extrabold">➕</button>
+              </div>`
+          : (info.tips.length
+            ? `<ul class="space-y-1 text-[10.5px] text-slate-300 leading-snug list-disc pl-4">${info.tips.map(t => `<li>${escHtml(t)}</li>`).join('')}</ul>`
+            : '<div class="text-[11px] text-slate-500">尚未設定安全守則。</div>');
+
+        const pct = info.gear.length ? Math.round(doneCnt / info.gear.length * 100) : 0;
         wrap.innerHTML = `
+          ${editBar}
           <div class="space-y-2">
-            <h2 class="text-xs font-extrabold text-red-300"><i class="fa-solid fa-circle-radiation mr-1"></i>地圖風險區（點擊定位）</h2>
+            <h2 class="text-xs font-extrabold text-red-300"><i class="fa-solid fa-circle-radiation mr-1"></i>地圖風險區${ed ? '' : '（點擊定位）'}</h2>
             ${hazardsHtml}
           </div>
           <div class="bg-slate-800/75 border border-amber-500/40 rounded-xl p-3 space-y-2">
             <div class="flex items-center justify-between">
               <h2 class="text-xs font-extrabold text-amber-300"><i class="fa-solid fa-list-check mr-1"></i>必備裝備清單</h2>
-              <span class="text-[10.5px] font-mono ${doneCnt === info.gear.length ? 'text-emerald-300' : 'text-slate-400'}">${doneCnt}/${info.gear.length}</span>
+              <span class="text-[10.5px] font-mono ${info.gear.length && doneCnt === info.gear.length ? 'text-emerald-300' : 'text-slate-400'}">${doneCnt}/${info.gear.length}</span>
             </div>
-            <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden"><div class="h-full bg-emerald-500 transition-all" style="width:${Math.round(doneCnt / info.gear.length * 100)}%"></div></div>
-            <div class="grid grid-cols-1 gap-1">
-              ${info.gear.map(([id, label]) => `
-                <label class="flex items-center gap-2 px-2 py-1 rounded-lg bg-slate-900/70 hover:bg-slate-900 cursor-pointer text-[11px] ${checked.has(id) ? 'text-emerald-300 line-through decoration-emerald-500/60' : 'text-slate-200'}">
-                  <input type="checkbox" data-gear="${id}" ${checked.has(id) ? 'checked' : ''} class="w-3.5 h-3.5 accent-emerald-500 rounded">
-                  <span>${escHtml(label)}</span>
-                </label>`).join('')}
-            </div>
+            ${ed ? '' : `<div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden"><div class="h-full bg-emerald-500 transition-all" style="width:${pct}%"></div></div>`}
+            <div class="grid grid-cols-1 gap-1">${gearHtml}</div>
           </div>
           <div class="bg-slate-800/75 border border-sky-500/40 rounded-xl p-3 space-y-1.5">
             <h2 class="text-xs font-extrabold text-sky-300"><i class="fa-solid fa-shield-halved mr-1"></i>安全守則</h2>
-            <ul class="space-y-1 text-[10.5px] text-slate-300 leading-snug list-disc pl-4">
-              ${info.tips.map(t => `<li>${escHtml(t)}</li>`).join('')}
-            </ul>
+            ${tipsHtml}
           </div>
           <div class="grid grid-cols-2 gap-1.5 text-[10.5px]">
             <a href="tel:999" class="py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-extrabold text-center">📞 緊急 999</a>
             <a href="https://www.hko.gov.hk/tc/" target="_blank" rel="noopener" class="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-sky-300 font-bold text-center">🌦️ 天文台</a>
           </div>`;
 
-        wrap.querySelectorAll('.hz-card').forEach(b => b.addEventListener('click', () => {
-          const hz = liveData.hazards[Number(b.dataset.hz)];
+        const flyToHazard = hz => {
           if (!hz) return;
           if (window.innerWidth < 768) setSidebar(false);
           map.flyTo([hz.lat, hz.lng], Math.max(map.getZoom(), 16), { duration: 0.6 });
-        }));
+        };
+        wrap.querySelectorAll('.hz-card').forEach(b => b.addEventListener('click', () => flyToHazard(liveData.hazards[Number(b.dataset.hz)])));
         wrap.querySelectorAll('input[data-gear]').forEach(cb => cb.addEventListener('change', () => {
           if (cb.checked) checked.add(cb.dataset.gear);
           else checked.delete(cb.dataset.gear);
           markDirty();
           renderRisksTab();
         }));
+
+        const commitRisk = (rerenderMap = false) => {
+          markDirty();
+          if (rerenderMap) renderAll(false);
+          else renderRisksTab();
+        };
+
+        wrap.querySelectorAll('[data-risk-act]').forEach(b => b.addEventListener('click', () => {
+          const act = b.dataset.riskAct;
+          if (act === 'toggle-edit') { risksEditMode = !risksEditMode; renderRisksTab(); return; }
+          if (act === 'reset-builtin') {
+            delete planOverrides[currentActivity];
+            commitRisk(true);
+            showToast('🔄 已還原系統內建的風險區、裝備清單及守則');
+            return;
+          }
+          if (act === 'hz-locate') { flyToHazard(liveData.hazards[Number(b.dataset.hz)]); return; }
+          if (act === 'hz-del') {
+            const list = getEditableRiskTarget('hazards');
+            const [rm] = list.splice(Number(b.dataset.hz), 1);
+            commitRisk(true);
+            if (rm) showToast(`🗑️ 已刪除風險區「${rm.name}」`);
+            return;
+          }
+          if (act === 'hz-add' || act === 'hz-move') {
+            const idx = act === 'hz-move' ? Number(b.dataset.hz) : -1;
+            if (window.innerWidth < 768) setSidebar(false);
+            document.getElementById('map').style.cursor = 'crosshair';
+            showToast(act === 'hz-add' ? '📍 請點擊地圖放置新的風險區（按 Esc 取消）' : '📍 請點擊地圖選擇風險區新位置（按 Esc 取消）');
+            pendingMapPick = (lat, lng) => {
+              const list = getEditableRiskTarget('hazards');
+              if (idx >= 0 && list[idx]) {
+                list[idx].lat = lat; list[idx].lng = lng;
+                showToast(`已移動風險區「${list[idx].name}」`);
+              } else {
+                list.push({ name: `自訂風險區 ${list.length + 1}`, lat, lng, radius: 150, desc: '' });
+                showToast('⚠️ 已新增風險區，可於「風險裝備」分頁修改名稱、半徑及說明');
+              }
+              commitRisk(true);
+            };
+            return;
+          }
+          if (act === 'gear-del') {
+            const list = getEditableRiskTarget('gear');
+            list.splice(Number(b.dataset.idx), 1);
+            commitRisk();
+            return;
+          }
+          if (act === 'gear-add') {
+            const inp = document.getElementById('new-gear-input');
+            const v = inp && inp.value.trim();
+            if (!v) { showToast('請先輸入裝備名稱'); return; }
+            getEditableRiskTarget('gear').push([genUid('g'), v]);
+            commitRisk();
+            const next = document.getElementById('new-gear-input');
+            if (next) next.focus();
+            return;
+          }
+          if (act === 'tip-del') {
+            getEditableRiskTarget('tips').splice(Number(b.dataset.idx), 1);
+            commitRisk();
+            return;
+          }
+          if (act === 'tip-add') {
+            const inp = document.getElementById('new-tip-input');
+            const v = inp && inp.value.trim();
+            if (!v) { showToast('請先輸入守則內容'); return; }
+            getEditableRiskTarget('tips').push(v);
+            commitRisk();
+            const next = document.getElementById('new-tip-input');
+            if (next) next.focus();
+          }
+        }));
+
+        wrap.querySelectorAll('[data-hz-field]').forEach(el => el.addEventListener('change', () => {
+          const list = getEditableRiskTarget('hazards');
+          const hz = list[Number(el.dataset.hz)];
+          if (!hz) return;
+          const f = el.dataset.hzField;
+          if (f === 'radius') hz.radius = Math.max(20, Number(el.value) || 150);
+          else hz[f] = el.value.trim();
+          liveData.hazards = list;
+          markDirty();
+          renderMapLayers();
+          renderVertexHandles();
+        }));
+        wrap.querySelectorAll('[data-gear-label]').forEach(el => el.addEventListener('change', () => {
+          const list = getEditableRiskTarget('gear');
+          const i = Number(el.dataset.gearLabel);
+          const v = el.value.trim();
+          if (!list[i]) return;
+          if (v) list[i] = [list[i][0], v];
+          markDirty();
+        }));
+        wrap.querySelectorAll('[data-tip]').forEach(el => el.addEventListener('change', () => {
+          const list = getEditableRiskTarget('tips');
+          const i = Number(el.dataset.tip);
+          const v = el.value.trim();
+          if (i < list.length && v) list[i] = v;
+          markDirty();
+        }));
+        [['new-gear-input', 'gear-add'], ['new-tip-input', 'tip-add']].forEach(([id, act]) => {
+          const el = document.getElementById(id);
+          if (el) el.addEventListener('keydown', e => {
+            if (e.key === 'Enter') { e.preventDefault(); const btn = wrap.querySelector(`[data-risk-act="${act}"]`); if (btn) btn.click(); }
+          });
+        });
       }
 
       function renderCustomRoutesSidebar() {
@@ -3715,7 +4017,7 @@
       // 12. GPX 1.1 EXPORT / IMPORT & JSON EDIT FILE I/O
       // =========================================================================
       function exportGpx() {
-        const meta = ACTIVITY_META[currentActivity];
+        const meta = getPlanMeta(currentActivity);
         const now = new Date().toISOString();
         const fmtPt = c => `<trkpt lat="${Number(c[0]).toFixed(6)}" lon="${Number(c[1]).toFixed(6)}"></trkpt>`;
         let wpts = '', trks = '';
@@ -3756,7 +4058,7 @@
           wpts += `  <wpt lat="${mk.lat.toFixed(6)}" lon="${mk.lng.toFixed(6)}"><name>${escXml(`${mk.emoji || ''} ${mk.name}`)}</name><desc>${escXml(mk.note || '')}</desc><type>${escXml(mk.preset || 'pin')}</type></wpt>\n`;
         });
 
-        const title = liveData.days[0] ? liveData.days[0].title : meta.name;
+        const title = (!meta.custom && liveData.days[0]) ? liveData.days[0].title : meta.name;
         const gpx = `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="HK 3-in-1 Outdoor Planner" xmlns="http://www.topografix.com/GPX/1/1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">
   <metadata><name>${escXml(title)}</name><desc>${escXml(`${liveData.grandDist}km · +${liveData.grandGain}m · 預計 ${liveData.finalEta} 抵達`)}</desc><time>${now}</time></metadata>
@@ -3915,6 +4217,13 @@ ${wpts}${trks}</gpx>
 
         map.on('click', async e => {
           const lat = round5(e.latlng.lat), lng = round5(e.latlng.lng);
+          if (pendingMapPick) {
+            const fn = pendingMapPick;
+            pendingMapPick = null;
+            document.getElementById('map').style.cursor = '';
+            fn(lat, lng);
+            return;
+          }
           if (isPickMode && !isEditMode) { placePickMarker(lat, lng); return; }
           if (!isEditMode) return;
           if (editSubTool === 'add_marker') addCustomMarker(lat, lng);
@@ -3962,7 +4271,8 @@ ${wpts}${trks}</gpx>
       }
 
       function switchActivity(act) {
-        if (!ACTIVITY_META[act] || act === currentActivity) return;
+        if (!visiblePlanIds().includes(act) || act === currentActivity) return;
+        pendingMapPick = null;
         snapJobId++;
         map.closePopup();
         currentActivity = act;
@@ -3973,21 +4283,37 @@ ${wpts}${trks}</gpx>
         syncActivityButtonsUI();
         syncEditToolUI();
         renderAll(true);
-        showToast(`已切換至 ${ACTIVITY_META[act].icon} ${ACTIVITY_META[act].name}`);
+        const meta = getPlanMeta(act);
+        showToast(`已切換至 ${meta.icon} ${meta.name}`);
       }
 
       function bindUI() {
         const $ = id => document.getElementById(id);
         const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
 
-        document.querySelectorAll('.act-btn').forEach(b => b.addEventListener('click', () => switchActivity(b.dataset.act)));
+        on('btn-plan-modal-close', 'click', closePlanManager);
+        on('plan-modal', 'click', e => { if (e.target.id === 'plan-modal') closePlanManager(); });
+        bindPlanManagerEvents();
         TAB_DEFS.forEach(([t]) => on(t, 'click', () => setTab(t)));
 
         // Activity parameter controls (delegated)
         const ctl = $('activity-controls');
         ctl.addEventListener('click', e => {
           const b = e.target.closest('[data-ctl]');
-          if (b) onActivityControl(b.dataset.ctl, b.dataset.val);
+          if (b) { onActivityControl(b.dataset.ctl, b.dataset.val); return; }
+          const pa = e.target.closest('[data-planaction]');
+          if (pa) {
+            const a = pa.dataset.planaction;
+            if (a === 'manage') openPlanManager();
+            else if (a === 'duplicate') duplicateCurrentPlan();
+            else if (a === 'startdraw') { setEditMode(true, 'add_node'); showToast('➕ 點擊地圖逐點加入站點，完成後按 💾 保存修改'); if (window.innerWidth < 768) setSidebar(false); }
+            return;
+          }
+          const da = e.target.closest('[data-dayaction]');
+          if (da && !da.disabled) dayAction(da.dataset.dayaction, da.dataset.day);
+        });
+        ctl.addEventListener('keydown', e => {
+          if (e.key === 'Enter' && e.target.matches('[data-planfield],[data-dayfield]')) e.target.blur();
         });
         ctl.addEventListener('input', e => {
           const el = e.target;
@@ -3998,6 +4324,8 @@ ${wpts}${trks}</gpx>
         });
         ctl.addEventListener('change', e => {
           const el = e.target;
+          if (el.dataset && el.dataset.planfield) { setPlanField(currentActivity, el.dataset.planfield, el.value); return; }
+          if (el.dataset && el.dataset.dayfield) { setDayField(el.dataset.day, el.dataset.dayfield, el.value); return; }
           const key = el.dataset && el.dataset.ctlinput;
           if (!key) return;
           const st = getActState();
@@ -4092,7 +4420,7 @@ ${wpts}${trks}</gpx>
         });
 
         // Custom routes / markers management
-        on('btn-del-current-day', 'click', () => deleteDayRoute(activeFocusId()));
+        on('btn-del-current-day', 'click', () => deleteDayRoute(activeFocusId() === 'ALL' ? editTargetDay : activeFocusId()));
         on('btn-clear-custom-routes', 'click', () => {
           const store = getStore();
           if (!store || !(store.customRoutes || []).length) { showToast('目前沒有自訂路線'); return; }
@@ -4162,7 +4490,8 @@ ${wpts}${trks}</gpx>
           else if (mod && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); performRedo(); }
           else if (mod && k === 's') { e.preventDefault(); saveEditsToStorage(false); }
           else if (k === 'escape') {
-            if (activeVertexEdit) finishVertexEdit();
+            if (pendingMapPick) { pendingMapPick = null; document.getElementById('map').style.cursor = ''; showToast('已取消地圖放置'); }
+            else if (activeVertexEdit) finishVertexEdit();
             else if (draftCustomCoords.length || draftEscapeCoords.length) cancelDrafts();
             else if (isEditMode && editSubTool !== 'select') setEditTool('select');
           } else if (k === 'enter') {
@@ -4180,6 +4509,333 @@ ${wpts}${trks}</gpx>
           clearTimeout(resizeTimer);
           resizeTimer = setTimeout(() => { map.invalidateSize(); renderElevationSVG(); }, 180);
         });
+      }
+
+      // =========================================================================
+      // 14B. PLAN MANAGEMENT (ADD / DUPLICATE / RENAME / REORDER / DELETE / RESTORE)
+      // =========================================================================
+      const deepCopy = o => JSON.parse(JSON.stringify(o));
+      const PLAN_ICON_CHOICES = ['⛰️', '🥾', '🏃', '🏊', '🌊', '🧗', '🚴', '🏕️', '🛶', '🌄', '🏝️', '📍'];
+      const DEFAULT_CUSTOM_GEAR = [['water', '充足食水＋電解質'], ['food', '行山糧／能量補給'], ['headlamp', '頭燈＋後備電池'], ['jacket', '防風褸'], ['firstaid', '急救包'], ['phone', '手機＋尿袋'], ['whistle', '哨子'], ['map', '離線地圖／GPX']];
+      const DEFAULT_CUSTOM_TIPS = ['出發前查看天文台天氣及警告；黃雨、紅雨、黑雨或雷暴警告生效時取消活動。', '把路線及預計回程時間告知家人或朋友。', '最少 2–3 人同行，日落前 1 小時完成。'];
+
+      function renderPlanSwitcher() {
+        const wrap = document.getElementById('plan-switcher');
+        if (!wrap) return;
+        const ids = visiblePlanIds();
+        wrap.innerHTML = ids.map(id => {
+          const m = getPlanMeta(id);
+          const on = id === currentActivity;
+          return `<button type="button" data-plan="${escHtml(id)}" title="${escHtml(m.name)}" class="py-1.5 px-1.5 rounded-lg truncate transition ${on ? 'font-bold bg-emerald-500 text-slate-950 shadow' : 'font-semibold text-slate-300 hover:text-white hover:bg-slate-700/60'}">${escHtml(m.icon)} ${escHtml(m.name)}</button>`;
+        }).join('') + `<button type="button" data-plan-new="1" title="新增、刪除、改名或排序計劃" class="py-1.5 px-1.5 rounded-lg truncate font-bold text-emerald-300 border border-dashed border-emerald-500/50 hover:bg-emerald-500/15 transition">➕ 新增／管理</button>`;
+        wrap.querySelectorAll('[data-plan]').forEach(b => b.addEventListener('click', () => switchActivity(b.dataset.plan)));
+        wrap.querySelector('[data-plan-new]').addEventListener('click', openPlanManager);
+        const badge = document.getElementById('plan-count-badge');
+        if (badge) badge.textContent = `${ids.length} 個計劃`;
+      }
+
+      function openPlanManager() {
+        renderPlanManager();
+        document.getElementById('plan-modal').classList.remove('hidden');
+        setTimeout(() => { const el = document.getElementById('pm-new-name'); if (el) el.focus(); }, 50);
+      }
+
+      function closePlanManager() {
+        document.getElementById('plan-modal').classList.add('hidden');
+      }
+
+      const isPlanManagerOpen = () => !document.getElementById('plan-modal').classList.contains('hidden');
+
+      function renderPlanManager() {
+        const body = document.getElementById('plan-modal-body');
+        if (!body) return;
+        const ids = visiblePlanIds();
+        const hiddenBuiltins = BUILTIN_PLAN_IDS.filter(id => !planOrder.includes(id));
+        const inCls = 'bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-white focus:outline-none focus:border-emerald-400';
+        const rows = ids.map((id, i) => {
+          const m = getPlanMeta(id);
+          const on = id === currentActivity;
+          return `
+            <div class="rounded-xl border ${on ? 'border-emerald-500/70 bg-emerald-950/30' : 'border-slate-700/70 bg-slate-800/60'} p-2 space-y-1.5">
+              <div class="flex items-center gap-1.5">
+                <input type="text" data-pm-field="icon" data-plan="${escHtml(id)}" value="${escHtml(m.icon)}" maxlength="4" class="w-10 text-center ${inCls} text-[13px] px-1">
+                <input type="text" data-pm-field="name" data-plan="${escHtml(id)}" value="${escHtml(m.name)}" class="flex-1 min-w-0 ${inCls} font-bold">
+                <span class="shrink-0 px-1.5 py-0.5 rounded text-[9.5px] font-bold ${m.custom ? 'bg-sky-500/20 text-sky-300' : 'bg-slate-700 text-slate-300'}">${m.custom ? '自訂' : '內建'}</span>
+              </div>
+              <div class="flex items-center gap-1">
+                <button type="button" data-pm-act="open" data-plan="${escHtml(id)}" class="px-2 py-1 rounded-lg ${on ? 'bg-emerald-500 text-slate-950 font-extrabold' : 'bg-slate-900 hover:bg-slate-700 text-emerald-300 font-bold'}">${on ? '✔ 使用中' : '開啟'}</button>
+                <button type="button" data-pm-act="up" data-plan="${escHtml(id)}" ${i === 0 ? 'disabled' : ''} class="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-700 text-slate-300 disabled:opacity-30" title="上移">▲</button>
+                <button type="button" data-pm-act="down" data-plan="${escHtml(id)}" ${i === ids.length - 1 ? 'disabled' : ''} class="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-700 text-slate-300 disabled:opacity-30" title="下移">▼</button>
+                <button type="button" data-pm-act="dup" data-plan="${escHtml(id)}" class="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-700 text-sky-300 font-bold" title="複製為新的自訂計劃">📋 複製</button>
+                <div class="flex-1"></div>
+                <button type="button" data-pm-act="delete" data-plan="${escHtml(id)}" ${ids.length <= 1 ? 'disabled' : ''} class="px-2 py-1 rounded-lg bg-red-950/70 hover:bg-red-900 border border-red-500/40 text-red-300 font-bold disabled:opacity-30">🗑️ 刪除</button>
+              </div>
+            </div>`;
+        }).join('');
+
+        body.innerHTML = `
+          <div class="rounded-xl border border-emerald-500/40 bg-slate-800/60 p-3 space-y-2">
+            <div class="text-xs font-extrabold text-emerald-300">➕ 新增計劃</div>
+            <div class="flex items-center gap-1.5">
+              <input type="text" id="pm-new-icon" value="⛰️" maxlength="4" class="w-10 text-center ${inCls} text-[13px] px-1" title="圖示">
+              <input type="text" id="pm-new-name" placeholder="計劃名稱，例如：麥理浩徑第二段" class="flex-1 min-w-0 ${inCls}">
+            </div>
+            <div class="flex flex-wrap gap-1">
+              ${PLAN_ICON_CHOICES.map(ic => `<button type="button" data-pm-icon="${ic}" class="w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-700 text-[14px]">${ic}</button>`).join('')}
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button type="button" data-pm-act="create" class="py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold">➕ 建立空白計劃</button>
+              <button type="button" data-pm-act="dup" data-plan="${escHtml(currentActivity)}" class="py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/50 text-sky-300 font-bold">📋 複製目前計劃</button>
+            </div>
+            <div class="text-[10px] text-slate-400 leading-snug">空白計劃建立後可直接在地圖點擊加入站點；「複製」會把目前計劃的路線、撤退線、風險區及裝備清單全部複製成可自由修改的新計劃。</div>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="text-xs font-extrabold text-white">我的計劃（${ids.length}）</div>
+            ${rows}
+          </div>
+
+          ${lastDeletedPlan ? `
+            <button type="button" data-pm-act="undo-delete" class="w-full py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-300 font-bold">↩️ 復原剛刪除的「${escHtml(lastDeletedPlan.icon)} ${escHtml(lastDeletedPlan.name)}」</button>` : ''}
+
+          ${hiddenBuiltins.length ? `
+            <div class="rounded-xl border border-slate-700/70 bg-slate-800/40 p-2.5 space-y-1.5">
+              <div class="text-[10.5px] font-bold text-slate-300">已刪除的內建計劃（可隨時恢復）</div>
+              <div class="flex flex-wrap gap-1">
+                ${hiddenBuiltins.map(id => { const m = getPlanMeta(id); return `<button type="button" data-pm-act="restore-builtin" data-plan="${id}" class="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-700 text-emerald-300 font-bold">↩️ ${escHtml(m.icon)} ${escHtml(m.name)}</button>`; }).join('')}
+              </div>
+            </div>` : ''}
+
+          <div class="text-[10px] text-slate-500 leading-snug">提示：新增、刪除、改名及排序會跟隨「💾 保存修改」（或已開啟的自動保存）永久保存。</div>`;
+      }
+
+      // Two-click confirmation for destructive buttons (no blocking confirm dialogs)
+      function armConfirm(btn, fn, label = '再按一次確認刪除') {
+        if (btn.dataset.armed === '1') { fn(); return; }
+        btn.dataset.armed = '1';
+        const old = btn.innerHTML;
+        btn.innerHTML = `⚠️ ${label}`;
+        btn.classList.add('bg-red-600', 'text-white');
+        setTimeout(() => {
+          if (!btn.isConnected) return;
+          btn.dataset.armed = '';
+          btn.innerHTML = old;
+          btn.classList.remove('bg-red-600', 'text-white');
+        }, 3000);
+      }
+
+      function bindPlanManagerEvents() {
+        const body = document.getElementById('plan-modal-body');
+        body.addEventListener('click', e => {
+          const ic = e.target.closest('[data-pm-icon]');
+          if (ic) { document.getElementById('pm-new-icon').value = ic.dataset.pmIcon; return; }
+          const b = e.target.closest('[data-pm-act]');
+          if (!b || b.disabled) return;
+          const id = b.dataset.plan;
+          const act = b.dataset.pmAct;
+          if (act === 'create') {
+            createPlan(document.getElementById('pm-new-name').value, document.getElementById('pm-new-icon').value);
+          } else if (act === 'open') {
+            closePlanManager();
+            switchActivity(id);
+          } else if (act === 'up' || act === 'down') {
+            movePlan(id, act === 'up' ? -1 : 1);
+          } else if (act === 'dup') {
+            if (id !== currentActivity) switchActivity(id);
+            duplicateCurrentPlan();
+          } else if (act === 'delete') {
+            armConfirm(b, () => deletePlan(id));
+          } else if (act === 'undo-delete') {
+            restoreLastDeletedPlan();
+          } else if (act === 'restore-builtin') {
+            restoreBuiltinPlan(id);
+          }
+        });
+        body.addEventListener('change', e => {
+          const el = e.target;
+          if (el.dataset && el.dataset.pmField) setPlanField(el.dataset.plan, el.dataset.pmField, el.value);
+        });
+        body.addEventListener('keydown', e => {
+          if (e.key !== 'Enter') return;
+          if (e.target.id === 'pm-new-name') { e.preventDefault(); body.querySelector('[data-pm-act="create"]').click(); }
+          else if (e.target.dataset && e.target.dataset.pmField) e.target.blur();
+        });
+        document.addEventListener('keydown', e => {
+          if (e.key === 'Escape' && isPlanManagerOpen()) closePlanManager();
+        });
+      }
+
+      function registerNewPlan(plan, store, insertAfterId = null) {
+        customPlans[plan.id] = plan;
+        editableStore[`plan:${plan.id}`] = store;
+        const at = insertAfterId ? planOrder.indexOf(insertAfterId) : -1;
+        if (at >= 0) planOrder.splice(at + 1, 0, plan.id);
+        else planOrder.push(plan.id);
+        markDirty();
+        closePlanManager();
+        switchActivity(plan.id);
+      }
+
+      function createPlan(rawName, rawIcon) {
+        const name = String(rawName || '').trim() || `新計劃 ${Object.keys(customPlans).length + 1}`;
+        const icon = String(rawIcon || '').trim() || '📍';
+        const id = genUid('plan');
+        gearChecks[id] = new Set();
+        registerNewPlan(
+          { id, icon, name, pace: 1, sunset: 'winter', focus: 'ALL', hazards: [], gear: deepCopy(DEFAULT_CUSTOM_GEAR), tips: [...DEFAULT_CUSTOM_TIPS] },
+          { days: [{ id: 'D1', title: name, baseStart: '08:00', nodes: [] }], escapes: [], customRoutes: [], customMarkers: [] }
+        );
+        setEditMode(true, 'add_node');
+        if (window.innerWidth < 768) setSidebar(false);
+        showToast(`✅ 已建立「${icon} ${name}」：點擊地圖逐點加入站點`);
+      }
+
+      function duplicateCurrentPlan() {
+        const store = getStore();
+        if (!store || !liveData) return;
+        const meta = getPlanMeta(currentActivity);
+        const info = getRiskInfo(currentActivity);
+        const st = getActState();
+        const id = genUid('plan');
+        gearChecks[id] = new Set(gearChecks[currentActivity] || []);
+        const srcName = meta.name;
+        registerNewPlan({
+          id, icon: meta.icon, name: `${meta.name}（副本）`,
+          pace: Number(st.pace) || 1, sunset: st.sunset || 'winter',
+          focus: customPlans[currentActivity] ? (customPlans[currentActivity].focus || 'ALL') : 'ALL',
+          hazards: deepCopy(liveData.hazards || []), gear: deepCopy(info.gear), tips: [...info.tips]
+        }, deepCopy(store), currentActivity);
+        showToast(`📋 已複製「${srcName}」為新計劃，可任意修改而不影響原計劃`);
+      }
+
+      function movePlan(id, delta) {
+        const i = planOrder.indexOf(id);
+        const j = i + delta;
+        if (i < 0 || j < 0 || j >= planOrder.length) return;
+        [planOrder[i], planOrder[j]] = [planOrder[j], planOrder[i]];
+        markDirty();
+        renderPlanSwitcher();
+        renderPlanManager();
+      }
+
+      function deletePlan(id) {
+        const ids = visiblePlanIds();
+        if (ids.length <= 1) { showToast('至少需要保留一個計劃'); return; }
+        const idx = planOrder.indexOf(id);
+        if (idx < 0) return;
+        const builtin = BUILTIN_PLAN_IDS.includes(id);
+        const meta = getPlanMeta(id);
+        lastDeletedPlan = {
+          id, builtin, idx, name: meta.name, icon: meta.icon,
+          plan: builtin ? null : deepCopy(customPlans[id]),
+          store: builtin || !editableStore[`plan:${id}`] ? null : deepCopy(editableStore[`plan:${id}`]),
+          gear: builtin ? null : Array.from(gearChecks[id] || [])
+        };
+        planOrder.splice(idx, 1);
+        if (!builtin) {
+          delete customPlans[id];
+          delete editableStore[`plan:${id}`];
+          delete editHistory[`plan:${id}`];
+          delete gearChecks[id];
+        }
+        markDirty();
+        if (currentActivity === id) switchActivity(visiblePlanIds()[Math.max(0, idx - 1)] || visiblePlanIds()[0]);
+        else renderPlanSwitcher();
+        renderPlanManager();
+        showToast(`🗑️ 已刪除計劃「${meta.name}」（可於計劃管理按 ↩️ 復原）`);
+      }
+
+      function restoreLastDeletedPlan() {
+        const d = lastDeletedPlan;
+        if (!d) return;
+        if (!d.builtin) {
+          customPlans[d.id] = d.plan;
+          if (d.store) editableStore[`plan:${d.id}`] = d.store;
+          gearChecks[d.id] = new Set(d.gear || []);
+        }
+        if (!planOrder.includes(d.id)) planOrder.splice(Math.min(d.idx, planOrder.length), 0, d.id);
+        lastDeletedPlan = null;
+        markDirty();
+        renderPlanSwitcher();
+        renderPlanManager();
+        showToast(`↩️ 已復原計劃「${d.name}」`);
+      }
+
+      function restoreBuiltinPlan(id) {
+        if (!BUILTIN_PLAN_IDS.includes(id) || planOrder.includes(id)) return;
+        planOrder.push(id);
+        if (lastDeletedPlan && lastDeletedPlan.id === id) lastDeletedPlan = null;
+        markDirty();
+        renderPlanSwitcher();
+        renderPlanManager();
+        showToast(`↩️ 已恢復內建計劃「${getPlanMeta(id).name}」`);
+      }
+
+      function setPlanField(id, field, value) {
+        if (!['icon', 'name'].includes(field)) return;
+        const v = String(value || '').trim();
+        if (customPlans[id]) {
+          if (v) customPlans[id][field] = v;
+        } else if (BUILTIN_PLAN_IDS.includes(id)) {
+          const ov = planOverrides[id] || (planOverrides[id] = {});
+          if (v && v !== (ACTIVITY_META[id] || {})[field]) ov[field] = v;
+          else delete ov[field];
+        } else return;
+        markDirty();
+        renderPlanSwitcher();
+        if (id === currentActivity && liveData) { renderTopFocusBar(); renderActivityControls(); }
+        if (isPlanManagerOpen()) renderPlanManager();
+      }
+
+      function dayAction(action, dayId) {
+        const plan = customPlans[currentActivity];
+        const store = getStore();
+        if (!plan || !store) return;
+        const days = store.days;
+        if (action === 'add') {
+          pushEditUndo();
+          let n = days.length + 1;
+          while (days.some(d => d.id === `D${n}`)) n++;
+          const last = days[days.length - 1];
+          const id = `D${n}`;
+          days.push({ id, title: `第 ${days.length + 1} 天`, baseStart: last ? last.baseStart : '08:00', nodes: [] });
+          editTargetDay = id;
+          renderAll(false);
+          showToast(`已新增 ${id}：開啟「✏️ 編輯路線 → ➕ 加主線點」並選擇目標 ${id} 即可加站點`);
+          return;
+        }
+        const i = days.findIndex(d => d.id === dayId);
+        if (i < 0) return;
+        if (action === 'delete') {
+          if (days.length <= 1) return;
+          pushEditUndo();
+          const [rm] = days.splice(i, 1);
+          if (plan.focus === rm.id) plan.focus = 'ALL';
+          renderAll(true);
+          showToast(`🗑️ 已刪除日程 ${rm.id}「${rm.title}」（可按 ↩️ 上一步復原）`);
+        } else if (action === 'up' || action === 'down') {
+          const j = i + (action === 'up' ? -1 : 1);
+          if (j < 0 || j >= days.length) return;
+          pushEditUndo();
+          [days[i], days[j]] = [days[j], days[i]];
+          renderAll(false);
+        }
+      }
+
+      function setDayField(dayId, field, value) {
+        const day = findStoreDay(dayId);
+        if (!day) return;
+        if (field === 'baseStart') {
+          if (!/^\d{2}:\d{2}$/.test(value) || value === day.baseStart) return;
+          pushEditUndo();
+          day.baseStart = value;
+        } else if (field === 'title') {
+          const v = String(value || '').trim();
+          if (!v || v === day.title) { renderActivityControls(); return; }
+          pushEditUndo();
+          day.title = v;
+        } else return;
+        renderAll(false);
       }
 
       // Inline onclick handlers inside Leaflet popups run in global scope → expose them
