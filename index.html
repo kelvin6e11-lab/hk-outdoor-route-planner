@@ -558,6 +558,7 @@
         <button id="btn-import-gpx" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition">
           <i class="fa-solid fa-file-import text-emerald-400"></i> 匯入本機 .gpx 軌跡疊加檢視（亦支援拖放）
         </button>
+        <div id="gpx-import-list" class="hidden space-y-1.5 max-h-[180px] overflow-y-auto custom-scroll"></div>
       </div>
 
     </div>
@@ -945,6 +946,17 @@
       let autoSaveEnabled = true;
       let autoSaveTimer = null;
 
+      // Local browser cache + imported GPX overlays (both persisted in the save payload)
+      const LOCAL_STATE_KEY = 'hk_outdoor_planner_local_state_v5';
+      let localSaveTimer = null;
+      let localSavedTime = null;
+      let localRestoredRec = null;
+      const GPX_MAX_FILES = 20;
+      const GPX_MAX_WPTS = 300;
+      const GPX_MAX_PTS_PER_LINE = 2500;
+      const GPX_BUDGET_CHARS = 420000;
+      let importedGpxFiles = [];   // [{ id, name, lines: [{ n, r, c: [[lat,lng],...] }], wpts: [[lat,lng,name],...] }]
+
       // Cloud Auth & Firestore handles
       const OperationType = {
         CREATE: 'create', UPDATE: 'update', DELETE: 'delete',
@@ -1100,6 +1112,7 @@
             stState: { ...stState, gearChecked: Array.from(stState.gearChecked) },
             gear
           },
+          importedGpx: importedGpxFiles,
           viewState: captureViewState()
         };
       }
@@ -1143,6 +1156,7 @@
           btnIn.classList.remove('hidden');
           btnOut.classList.add('hidden');
         }
+        renderGpxImportList();
       }
 
       function updateSaveStatusUI() {
@@ -1185,27 +1199,72 @@
             sideStatus.textContent = '☁️ 同步中…';
             sideStatus.className = 'text-[10px] font-mono text-sky-300 font-bold';
           } else if (hasUnsavedChanges) {
-            sideStatus.textContent = cloudReady ? `● 未同步 (可退回${undoCnt}步)` : '● 未登入雲端';
+            sideStatus.textContent = cloudReady ? `● 未同步 (可退回${undoCnt}步)` : (autoSaveEnabled ? '💾 已存本機（未登入雲端）' : '● 未保存');
             sideStatus.className = 'text-[10px] font-mono text-amber-300 font-bold';
           } else if (cloudReady && lastSavedTime) {
             sideStatus.textContent = `☁️ 已同步 ${lastSavedTime}`;
             sideStatus.className = 'text-[10px] font-mono text-emerald-300 font-bold';
           } else {
-            sideStatus.textContent = cloudReady ? '☁️ 雲端已連線' : '未登入雲端';
+            sideStatus.textContent = cloudReady ? '☁️ 雲端已連線' : (localSavedTime ? `💾 本機已存 ${localSavedTime}` : '未登入雲端');
             sideStatus.className = 'text-[10px] font-mono text-slate-400';
           }
         }
         updateCloudAuthUI();
       }
 
+      // ---- Local browser cache (always on, so the last screen survives reloads even without sign-in) ----
+      function writeLocalRecord(serialized, uid, ms) {
+        try {
+          localStorage.setItem(LOCAL_STATE_KEY, JSON.stringify({
+            v: 1, uid: uid || null, ms: Number(ms) || Date.now(), payload: serialized
+          }));
+          try { localSavedTime = JSON.parse(serialized).savedAt || localSavedTime; } catch (_) {}
+          return true;
+        } catch (e) {
+          console.warn('Local cache write failed:', e);
+          return false;
+        }
+      }
+
+      function loadLocalSnapshotRecord() {
+        try {
+          const raw = localStorage.getItem(LOCAL_STATE_KEY);
+          if (!raw) return null;
+          const rec = JSON.parse(raw);
+          if (!rec || typeof rec.payload !== 'string') return null;
+          const parsed = JSON.parse(rec.payload);
+          if (!parsed || !parsed.editableStore) return null;
+          return { uid: rec.uid || null, ms: Number(rec.ms) || 0, serialized: rec.payload, parsed };
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function saveLocalSnapshot() {
+        clearTimeout(localSaveTimer);
+        localSaveTimer = null;
+        if (isRestoringView) return;
+        const payload = buildPersistPayload();
+        writeLocalRecord(JSON.stringify(payload), cloudUser ? cloudUser.uid : null, payload.updatedAtMs);
+      }
+
+      function scheduleLocalSave(delay = 600) {
+        if (isRestoringView || !autoSaveEnabled) return;
+        clearTimeout(localSaveTimer);
+        localSaveTimer = setTimeout(saveLocalSnapshot, delay);
+      }
+
       function scheduleViewAutoSave(delay = 1100) {
+        scheduleLocalSave();
         if (isRestoringView || !autoSaveEnabled || !cloudReady || !cloudUser) return;
         clearTimeout(autoSaveTimer);
         autoSaveTimer = setTimeout(() => { saveEditsToStorage(true); }, delay);
       }
 
       function flushPendingCloudSave() {
-        if (!cloudReady || !cloudUser || isRestoringView) return;
+        if (isRestoringView) return;
+        if (localSaveTimer || (autoSaveEnabled && hasUnsavedChanges)) saveLocalSnapshot();
+        if (!cloudReady || !cloudUser) return;
         if (autoSaveTimer || hasUnsavedChanges) {
           clearTimeout(autoSaveTimer);
           autoSaveTimer = null;
@@ -1222,6 +1281,7 @@
         editHistory[key].redo = [];
         hasUnsavedChanges = true;
         updateSaveStatusUI();
+        scheduleLocalSave();
 
         if (autoSaveEnabled && cloudReady && cloudUser) {
           clearTimeout(autoSaveTimer);
@@ -1290,9 +1350,13 @@
         autoSaveTimer = null;
 
         if (!cloudUser || !cloudDocRef) {
+          saveLocalSnapshot();
           if (silent) return;
           const ok = await signInWithGoogleForCloud(true);
-          if (!ok || !cloudUser || !cloudDocRef) return;
+          if (!ok || !cloudUser || !cloudDocRef) {
+            showToast('💾 已保存於本機瀏覽器（重開網頁會自動還原）；登入 Google 可跨裝置雲端同步');
+            return;
+          }
         }
         if (cloudCreatedAt === null) {
           try {
@@ -1305,8 +1369,9 @@
 
         const payload = buildPersistPayload();
         const serialized = JSON.stringify(payload);
+        writeLocalRecord(serialized, cloudUser.uid, payload.updatedAtMs);
         if (serialized.length > 690000) {
-          if (!silent) showToast('存檔資料過大（超過 690 KB），請精簡部分自訂軌跡或改用「匯出修改檔」備份');
+          if (!silent) showToast('存檔資料過大（超過 690 KB），已保存於本機；請精簡部分自訂軌跡/匯入 GPX 才能雲端同步');
           return;
         }
 
@@ -1455,6 +1520,10 @@
             });
           }
         }
+        if (Array.isArray(parsed.importedGpx)) {
+          importedGpxFiles = sanitizeImportedGpx(parsed.importedGpx);
+          renderGpxImports();
+        }
         snapCache.clear();
         activeVertexEdit = null;
         draftEscapeCoords = [];
@@ -1599,12 +1668,30 @@
                   try {
                     const parsed = JSON.parse(data.payload);
                     if (data.prevPayload) prevSavedSnapshot = data.prevPayload;
+                    const localRec = isFirst ? (loadLocalSnapshotRecord() || localRestoredRec) : null;
+                    const cloudMs = Number(parsed.updatedAtMs) || Number(data.updatedAt) || 0;
+                    if (localRec && localRec.parsed && (!localRec.uid || localRec.uid === user.uid)
+                        && Number(localRec.ms) > cloudMs && localRec.serialized !== data.payload) {
+                      // Local browser has newer edits (e.g. made while signed out / offline) → upload them
+                      savedStoreSnapshot = data.payload;
+                      lastSavedTime = parsed.savedAt || data.savedAt || null;
+                      if (applyLoadedSnapshot(localRec.parsed, false)) {
+                        applyViewState(localRec.parsed.viewState);
+                        renderAll(false);
+                      }
+                      hasUnsavedChanges = true;
+                      updateSaveStatusUI();
+                      saveEditsToStorage(true);
+                      showToast('☁️ 本機有較新的修改（包括匯入的 GPX），已自動同步上雲端');
+                      return;
+                    }
                     if (applyLoadedSnapshot(parsed, false)) {
                       savedStoreSnapshot = data.payload;
                       lastSavedTime = parsed.savedAt || data.savedAt || null;
                       hasUnsavedChanges = false;
                       const restoredMap = applyViewState(parsed.viewState);
                       renderAll(!restoredMap);
+                      writeLocalRecord(data.payload, user.uid, cloudMs);
                       updateSaveStatusUI();
                       if (isFirst) {
                         showToast(`☁️ 已從雲端自動還原上次畫面 (${lastSavedTime || ''})`);
@@ -3146,6 +3233,7 @@
       function markDirty() {
         hasUnsavedChanges = true;
         updateSaveStatusUI();
+        scheduleLocalSave();
         if (autoSaveEnabled && cloudReady && cloudUser) {
           clearTimeout(autoSaveTimer);
           autoSaveTimer = setTimeout(() => { saveEditsToStorage(true); }, 900);
@@ -4568,65 +4656,182 @@ ${wpts}${trks}</gpx>
         showToast(`📥 已匯出 GPX 1.1（主線＋${liveData.escapes.length} 條撤退線）`);
       }
 
+      // Imported GPX overlays are persisted (local cache + cloud) inside the save payload.
+      function gpxRound5(v) { return Math.round(Number(v) * 1e5) / 1e5; }
+
+      function genGpxId() {
+        return 'gpx_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      }
+
+      function simplifyGpxLine(pts, maxPts) {
+        const out = [];
+        pts.forEach(p => {
+          const q = [gpxRound5(p[0]), gpxRound5(p[1])];
+          const last = out[out.length - 1];
+          if (!last || last[0] !== q[0] || last[1] !== q[1]) out.push(q);
+        });
+        return out.length > maxPts ? sampleCoords(out, Math.max(2, maxPts)) : out;
+      }
+
+      function sanitizeImportedGpx(arr) {
+        if (!Array.isArray(arr)) return [];
+        const okPt = p => Array.isArray(p) && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1]))
+          && Math.abs(Number(p[0])) <= 90 && Math.abs(Number(p[1])) <= 180;
+        return arr.slice(0, GPX_MAX_FILES).map(f => {
+          if (!f || typeof f !== 'object') return null;
+          const id = String(f.id || '').replace(/[^\w-]/g, '').slice(0, 40) || genGpxId();
+          const lines = (Array.isArray(f.lines) ? f.lines : []).map(l => ({
+            n: String((l && l.n) || '').slice(0, 80),
+            r: l && l.r ? 1 : 0,
+            c: (Array.isArray(l && l.c) ? l.c : []).filter(okPt).map(p => [Number(p[0]), Number(p[1])])
+          })).filter(l => l.c.length >= 2);
+          const wpts = (Array.isArray(f.wpts) ? f.wpts : []).filter(okPt)
+            .map(w => [Number(w[0]), Number(w[1]), String(w[2] || '').slice(0, 60)]);
+          if (!lines.length && !wpts.length) return null;
+          return { id, name: String(f.name || 'GPX').slice(0, 80), lines, wpts };
+        }).filter(Boolean);
+      }
+
+      function renderGpxImports() {
+        gpxImportGroup.clearLayers();
+        importedGpxFiles.forEach(f => {
+          f.lines.forEach(ln => {
+            L.polyline(ln.c, { color: '#facc15', weight: 4, opacity: 0.9, dashArray: ln.r ? '4, 6' : '10, 6' })
+              .bindPopup(gpxPopupHtml(f, ln)).addTo(gpxImportGroup);
+          });
+          f.wpts.forEach(w => {
+            L.circleMarker([w[0], w[1]], { radius: 5, color: '#0f172a', weight: 1.5, fillColor: '#facc15', fillOpacity: 1 })
+              .bindTooltip(w[2] || '航點', { direction: 'top' })
+              .bindPopup(gpxPopupHtml(f, null, w[2])).addTo(gpxImportGroup);
+          });
+        });
+        renderGpxImportList();
+      }
+
+      function renderGpxImportList() {
+        const box = document.getElementById('gpx-import-list');
+        if (!box) return;
+        if (!importedGpxFiles.length) { box.innerHTML = ''; box.classList.add('hidden'); return; }
+        box.classList.remove('hidden');
+        const savedHint = cloudUser ? '☁️ 已隨雲端存檔保存' : '💾 已保存於本機（登入 Google 可跨裝置同步）';
+        box.innerHTML = `
+          <div class="flex items-center justify-between text-[10.5px] text-slate-400 px-0.5">
+            <span>已疊加 ${importedGpxFiles.length} 個 GPX · ${escHtml(savedHint)}</span>
+            ${importedGpxFiles.length > 1 ? '<button type="button" onclick="clearGpxImport()" class="text-red-300 hover:text-red-200 font-bold">全部移除</button>' : ''}
+          </div>
+          ${importedGpxFiles.map(f => {
+            const km = f.lines.reduce((s, l) => s + pathKm(l.c), 0);
+            return `
+            <div class="flex items-center gap-1.5 bg-slate-900/80 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px]">
+              <button type="button" onclick="focusGpxImport('${f.id}')" class="flex-1 min-w-0 text-left">
+                <div class="font-bold text-yellow-300 truncate">📂 ${escHtml(f.name)}</div>
+                <div class="font-mono text-[10px] text-slate-400">${f.lines.length} 條軌跡 · ${f.wpts.length} 航點 · ${km.toFixed(2)} km</div>
+              </button>
+              <button type="button" onclick="removeGpxImport('${f.id}')" title="移除此 GPX" class="shrink-0 w-7 h-7 rounded-md bg-slate-800 hover:bg-red-900 text-red-300"><i class="fa-solid fa-trash-can text-[11px]"></i></button>
+            </div>`;
+          }).join('')}`;
+      }
+
       function importGpxText(text, fname = 'GPX') {
         let xml;
         try {
           xml = new DOMParser().parseFromString(text, 'application/xml');
         } catch (e) { xml = null; }
         if (!xml || xml.getElementsByTagName('parsererror').length) { showToast('GPX 檔案格式錯誤，未能讀取'); return; }
-        gpxImportGroup.clearLayers();
-        const allPts = [];
-        let lines = 0, wps = 0;
         const toPts = nodes => Array.from(nodes).map(p => [Number(p.getAttribute('lat')), Number(p.getAttribute('lon'))]).filter(p => isFinite(p[0]) && isFinite(p[1]));
 
+        const rawLines = [];
         Array.from(xml.getElementsByTagName('trk')).forEach(trk => {
           const nmEl = trk.getElementsByTagName('name')[0];
           const nm = nmEl ? nmEl.textContent : fname;
           Array.from(trk.getElementsByTagName('trkseg')).forEach(seg => {
             const pts = toPts(seg.getElementsByTagName('trkpt'));
-            if (pts.length < 2) return;
-            L.polyline(pts, { color: '#facc15', weight: 4, opacity: 0.9, dashArray: '10, 6' })
-              .bindPopup(gpxPopupHtml(nm, pts)).addTo(gpxImportGroup);
-            allPts.push(...pts);
-            lines++;
+            if (pts.length >= 2) rawLines.push({ n: nm, r: 0, pts });
           });
         });
         Array.from(xml.getElementsByTagName('rte')).forEach(rte => {
           const pts = toPts(rte.getElementsByTagName('rtept'));
           if (pts.length < 2) return;
           const nmEl = rte.getElementsByTagName('name')[0];
-          L.polyline(pts, { color: '#facc15', weight: 4, opacity: 0.9, dashArray: '4, 6' })
-            .bindPopup(gpxPopupHtml(nmEl ? nmEl.textContent : fname, pts)).addTo(gpxImportGroup);
-          allPts.push(...pts);
-          lines++;
+          rawLines.push({ n: nmEl ? nmEl.textContent : fname, r: 1, pts });
         });
+        const wpts = [];
         Array.from(xml.getElementsByTagName('wpt')).forEach(w => {
-          const p = [Number(w.getAttribute('lat')), Number(w.getAttribute('lon'))];
-          if (!isFinite(p[0]) || !isFinite(p[1])) return;
+          const lat = Number(w.getAttribute('lat')), lng = Number(w.getAttribute('lon'));
+          if (!isFinite(lat) || !isFinite(lng)) return;
           const nmEl = w.getElementsByTagName('name')[0];
-          L.circleMarker(p, { radius: 5, color: '#0f172a', weight: 1.5, fillColor: '#facc15', fillOpacity: 1 })
-            .bindTooltip(nmEl ? nmEl.textContent : '航點', { direction: 'top' }).addTo(gpxImportGroup);
-          allPts.push(p);
-          wps++;
+          wpts.push([gpxRound5(lat), gpxRound5(lng), String(nmEl ? nmEl.textContent : '航點').trim().slice(0, 60)]);
         });
-        if (!allPts.length) { showToast('GPX 檔內沒有可顯示的軌跡或航點'); return; }
-        map.fitBounds(L.latLngBounds(allPts).pad(0.12), { maxZoom: 16 });
-        showToast(`📂 已疊加「${fname}」：${lines} 條軌跡、${wps} 個航點（黃色虛線）`);
+        if (!rawLines.length && !wpts.length) { showToast('GPX 檔內沒有可顯示的軌跡或航點'); return; }
+
+        const safeName = String(fname || 'GPX').slice(0, 80);
+        const others = importedGpxFiles.filter(f => f.name !== safeName);
+        const replaced = others.length !== importedGpxFiles.length;
+        if (others.length >= GPX_MAX_FILES) { showToast(`最多只可疊加 ${GPX_MAX_FILES} 個 GPX，請先移除部分檔案`); return; }
+
+        // Simplify so the whole save payload stays within the cloud document limit
+        const otherChars = JSON.stringify(others).length;
+        let maxPts = GPX_MAX_PTS_PER_LINE;
+        let entry = null;
+        while (maxPts >= 60) {
+          entry = {
+            id: genGpxId(),
+            name: safeName,
+            lines: rawLines.map(l => ({ n: String(l.n || '').trim().slice(0, 80), r: l.r, c: simplifyGpxLine(l.pts, maxPts) })),
+            wpts: wpts.slice(0, GPX_MAX_WPTS)
+          };
+          if (otherChars + JSON.stringify(entry).length <= GPX_BUDGET_CHARS) break;
+          entry = null;
+          maxPts = Math.floor(maxPts / 2);
+        }
+        if (!entry) { showToast('GPX 軌跡太大，超出雲端存檔容量；請先移除其他匯入的 GPX 再試'); return; }
+
+        importedGpxFiles = [...others, entry];
+        renderGpxImports();
+        const allPts = [...entry.lines.flatMap(l => l.c), ...entry.wpts.map(w => [w[0], w[1]])];
+        if (allPts.length) map.fitBounds(L.latLngBounds(allPts).pad(0.12), { maxZoom: 16 });
+        markDirty();
+        const where = cloudUser ? '已自動保存到雲端' : '已保存於本機瀏覽器；登入 Google 可雲端同步';
+        showToast(`📂 已${replaced ? '更新' : '疊加'}「${safeName}」：${entry.lines.length} 條軌跡、${entry.wpts.length} 個航點（${where}）`);
       }
 
-      function gpxPopupHtml(name, pts) {
+      function gpxPopupHtml(file, line, wptName) {
+        const title = line ? (line.n || file.name) : (wptName || '航點');
+        const stats = line ? `${pathKm(line.c).toFixed(2)} km · ${line.c.length} 點` : '航點';
         return `
           <div class="p-3 bg-slate-900 text-slate-100 space-y-2 text-xs">
-            <div class="font-bold text-yellow-300">📂 匯入軌跡：${escHtml(name)}</div>
-            <div class="font-mono text-[10.5px] text-slate-400">${pathKm(pts).toFixed(2)} km · ${pts.length} 點</div>
-            <button type="button" onclick="clearGpxImport()" class="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-red-900 text-red-300 font-bold text-[11px]">🗑️ 移除所有匯入軌跡</button>
+            <div class="font-bold text-yellow-300">📂 匯入軌跡：${escHtml(title)}</div>
+            <div class="font-mono text-[10.5px] text-slate-400">${stats} · 檔案 ${escHtml(file.name)}</div>
+            <button type="button" onclick="removeGpxImport('${file.id}')" class="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-red-900 text-red-300 font-bold text-[11px]">🗑️ 移除此 GPX 檔</button>
+            ${importedGpxFiles.length > 1 ? '<button type="button" onclick="clearGpxImport()" class="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-red-900 text-red-300 font-bold text-[11px]">🗑️ 移除所有匯入軌跡</button>' : ''}
           </div>`;
       }
 
-      function clearGpxImport() {
-        gpxImportGroup.clearLayers();
+      function focusGpxImport(id) {
+        const f = importedGpxFiles.find(x => x.id === id);
+        if (!f) return;
+        const pts = [...f.lines.flatMap(l => l.c), ...f.wpts.map(w => [w[0], w[1]])];
+        if (!pts.length) return;
+        if (window.innerWidth < 768) setSidebar(false);
+        map.fitBounds(L.latLngBounds(pts).pad(0.12), { maxZoom: 16 });
+      }
+
+      function removeGpxImport(id) {
+        const f = importedGpxFiles.find(x => x.id === id);
+        if (!f) return;
+        importedGpxFiles = importedGpxFiles.filter(x => x.id !== id);
+        renderGpxImports();
         map.closePopup();
-        showToast('已移除匯入的 GPX 軌跡');
+        markDirty();
+        showToast(`已移除匯入的 GPX「${f.name}」`);
+      }
+
+      function clearGpxImport() {
+        importedGpxFiles = [];
+        renderGpxImports();
+        map.closePopup();
+        markDirty();
+        showToast('已移除所有匯入的 GPX 軌跡');
       }
 
       function exportEditsJson() {
@@ -5365,7 +5570,8 @@ ${wpts}${trks}</gpx>
       // Inline onclick handlers inside Leaflet popups run in global scope → expose them
       Object.assign(window, {
         insertNodeOnSegment, startVertexEdit, snapSingleSegment, straightenSegment,
-        deleteSegmentLine, deleteDayRoute, selectEscape, copyText, clearGpxImport
+        deleteSegmentLine, deleteDayRoute, selectEscape, copyText, clearGpxImport,
+        removeGpxImport, focusGpxImport
       });
 
       // =========================================================================
@@ -6356,6 +6562,22 @@ JSON 格式：
       syncEditToolUI();
       renderAll(true);
       lastZoomBucket = map.getZoom() >= 14;
+
+      // Restore from local browser cache first (works offline / without Google sign-in)
+      try {
+        const localRec = loadLocalSnapshotRecord();
+        if (localRec && localRec.parsed && applyLoadedSnapshot(localRec.parsed, false)) {
+          localRestoredRec = localRec;
+          localSavedTime = localRec.parsed.savedAt || null;
+          hasUnsavedChanges = false;
+          const restoredMap = applyViewState(localRec.parsed.viewState);
+          renderAll(!restoredMap);
+          updateSaveStatusUI();
+          showToast(`💾 已從本機自動還原上次畫面 (${localSavedTime || ''})`);
+        }
+      } catch (e) {
+        console.warn('Local restore failed:', e);
+      }
 
       document.getElementById('toggle-auto-save').checked = autoSaveEnabled;
       await initCloudAndLoadSaved();
