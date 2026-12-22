@@ -1,0 +1,66 @@
+{
+  "entities": {
+    "PlannerState": {
+      "title": "PlannerState",
+      "description": "Per-user cloud-saved outdoor route plans, edits, parameters, gear checklists, and last-viewed screen state.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner; must match the document ID and request.auth.uid.",
+          "maxLength": 128
+        },
+        "version": {
+          "type": "integer",
+          "description": "Schema version of the serialized planner state payload."
+        },
+        "payload": {
+          "type": "string",
+          "description": "JSON-serialized snapshot containing plans, routes, parameters, gear checks, and last screen viewState.",
+          "maxLength": 700000
+        },
+        "prevPayload": {
+          "type": "string",
+          "description": "Optional JSON-serialized previous snapshot for reverting one save step.",
+          "maxLength": 200000
+        },
+        "savedAt": {
+          "type": "string",
+          "description": "Human-readable save timestamp displayed in the UI.",
+          "maxLength": 64
+        },
+        "activePlanName": {
+          "type": "string",
+          "description": "Display name of the active plan at the time of save.",
+          "maxLength": 80
+        },
+        "planCount": {
+          "type": "integer",
+          "description": "Total number of visible plans in the saved workspace."
+        },
+        "createdAt": {
+          "type": "integer",
+          "description": "Epoch milliseconds when the user's cloud state document was first created."
+        },
+        "updatedAt": {
+          "type": "integer",
+          "description": "Epoch milliseconds when the user's cloud state document was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "version",
+        "payload",
+        "savedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/plannerStates/{stateId}": {
+      "schema": "PlannerState",
+      "description": "One private cloud-save document per authenticated user (stateId equals ownerId/uid)."
+    }
+  }
+}

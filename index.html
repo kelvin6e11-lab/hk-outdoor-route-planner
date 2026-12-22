@@ -341,6 +341,26 @@
         </div>
       </div>
 
+      <!-- Cloud Save & Google Account Bar -->
+      <div id="cloud-auth-bar" class="rounded-xl bg-slate-900/90 border border-slate-700/80 px-2.5 py-1.5 flex items-center justify-between gap-2 text-[10.5px]">
+        <div id="cloud-auth-info" class="min-w-0 flex items-center gap-1.5 text-slate-300 truncate">
+          <i class="fa-solid fa-cloud text-sky-400 shrink-0"></i>
+          <span class="truncate">登入 Google 開啟雲端自動存檔</span>
+        </div>
+        <button id="btn-cloud-signin" type="button" class="shrink-0 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-900 font-extrabold text-[10.5px] shadow-sm transition flex items-center gap-1">
+          <i class="fa-brands fa-google text-sky-600"></i><span>Google 登入</span>
+        </button>
+        <button id="btn-cloud-signout" type="button" class="hidden shrink-0 px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-[10px] transition">
+          登出
+        </button>
+      </div>
+      <div id="cloud-popup-fallback" class="hidden rounded-xl bg-amber-950/80 border border-amber-500/50 px-2.5 py-2 text-[10.5px] text-amber-100 space-y-1">
+        <div id="cloud-popup-msg" class="leading-snug">如登入視窗被封鎖，請在新視窗開啟網頁後再登入：</div>
+        <a id="cloud-standalone-link" href="#" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-[10.5px] transition">
+          <i class="fa-solid fa-arrow-up-right-from-square"></i><span>在新視窗開啟以登入 Google</span>
+        </a>
+      </div>
+
       <!-- Dynamic Plan Switcher (add / delete / reorder via 計劃管理) -->
       <div id="plan-switcher" class="grid bg-slate-800/90 p-1 rounded-xl border border-slate-700 gap-1 text-[11px]" style="grid-template-columns:repeat(auto-fill,minmax(104px,1fr));"></div>
 
@@ -458,16 +478,16 @@
 
           <div class="pt-2 border-t border-slate-700/70 space-y-2">
             <div class="flex items-center justify-between">
-              <div class="text-xs font-bold text-cyan-300"><i class="fa-solid fa-cloud-arrow-up mr-1"></i>雲端／本機永久保存與還原</div>
-              <span id="sidebar-save-status" class="text-[10px] font-mono text-slate-400">就緒</span>
+              <div class="text-xs font-bold text-cyan-300"><i class="fa-solid fa-cloud-arrow-up mr-1"></i>雲端存檔與還原</div>
+              <span id="sidebar-save-status" class="text-[10px] font-mono text-slate-400">未登入雲端</span>
             </div>
             <div class="grid grid-cols-2 gap-1.5 text-[10.5px]">
-              <button type="button" id="btn-save-edits" class="py-1.5 px-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold transition"><i class="fa-solid fa-cloud-arrow-up mr-1"></i>永久保存</button>
+              <button type="button" id="btn-save-edits" class="py-1.5 px-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold transition"><i class="fa-solid fa-cloud-arrow-up mr-1"></i>立即雲端保存</button>
               <button type="button" id="btn-revert-saved" class="py-1.5 px-2 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/50 text-sky-300 font-bold transition"><i class="fa-solid fa-clock-rotate-left mr-1"></i>還原上次保存</button>
             </div>
             <label class="flex items-center justify-between bg-slate-900/75 border border-slate-700/70 rounded-lg px-2.5 py-1.5 cursor-pointer text-[10.5px]">
-              <span class="text-slate-200 font-semibold"><i class="fa-solid fa-bolt text-emerald-400 mr-1"></i>修改後自動保存</span>
-              <input type="checkbox" id="toggle-auto-save" class="w-4 h-4 accent-emerald-500 rounded">
+              <span class="text-slate-200 font-semibold"><i class="fa-solid fa-bolt text-emerald-400 mr-1"></i>自動保存修改與上次畫面</span>
+              <input type="checkbox" id="toggle-auto-save" checked class="w-4 h-4 accent-emerald-500 rounded">
             </label>
             <div class="grid grid-cols-3 gap-1 text-[10.5px]">
               <button type="button" id="btn-draw-undo" class="py-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 text-slate-200 font-bold" title="還原上一次修改 (Ctrl+Z)"><i class="fa-solid fa-rotate-left"></i> 還原上步</button>
@@ -823,12 +843,12 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     async function initApp() {
       // =========================================================================
-      // 1. GLOBAL STATE, SESSION GUARD & CLOUD/LOCAL PERSISTENCE STORE
+      // 1. GLOBAL STATE, SESSION GUARD & CLOUD PERSISTENCE STORE
       // =========================================================================
       let currentActivity = 'pengchau'; // 'pengchau' | 'mancheungpo' | 'samtai'
 
@@ -886,6 +906,10 @@
       let isPickMode = false;
       let elevCollapsed = false;
       let osmRefLoaded = false;
+      let activeTabId = 'tab-params';
+      let sidebarOpenState = true;
+      let activeBasemapKey = 'hkTopo';
+      let isRestoringView = false;
 
       // Free-Draw & Custom Marker States
       let freeDrawMethod = 'click'; // 'click' | 'brush'
@@ -911,22 +935,31 @@
       let activeAbortController = new AbortController();
       const snapCache = new Map();
 
-      // Persistence Store (Firestore Cloud + LocalStorage fallback)
-      const STORAGE_KEY = 'hk_3in1_outdoor_planner_v2';
-      const STORAGE_PREV_KEY = 'hk_3in1_outdoor_planner_prev_v2';
+      // Cloud Persistence Store (Firebase Auth + Named Firestore Enterprise DB)
       const editableStore = {};   // configKey -> { days, escapes, customRoutes, customMarkers }
       const editHistory = {};     // configKey -> { undo: [], redo: [] }
       let hasUnsavedChanges = false;
       let lastSavedTime = null;
       let savedStoreSnapshot = null;
       let prevSavedSnapshot = null;
-      let autoSaveEnabled = false;
+      let autoSaveEnabled = true;
       let autoSaveTimer = null;
 
-      // Cloud Firestore handles (populated if runtime provides __firebase_config)
+      // Cloud Auth & Firestore handles
+      const OperationType = {
+        CREATE: 'create', UPDATE: 'update', DELETE: 'delete',
+        LIST: 'list', GET: 'get', WRITE: 'write'
+      };
+      let cloudAuth = null;
       let cloudDb = null;
+      let cloudUser = null;
       let cloudDocRef = null;
+      let cloudUnsub = null;
+      let cloudCreatedAt = null;
       let cloudReady = false;
+      let isSavingCloud = false;
+      let pendingSaveAfterSignIn = false;
+      let cloudInitialSnapHandled = false;
 
       let liveData = null;
       const markersByUid = {};
@@ -1003,12 +1036,57 @@
         renderPlanSwitcher();
       }
 
+      function handleFirestoreError(error, operationType, path) {
+        const u = cloudAuth ? cloudAuth.currentUser : null;
+        const errInfo = {
+          error: error instanceof Error ? error.message : String(error),
+          operationType,
+          path,
+          authInfo: {
+            userId: u ? u.uid : null,
+            email: u ? u.email : null,
+            emailVerified: u ? u.emailVerified : null,
+            isAnonymous: u ? u.isAnonymous : null,
+            tenantId: u ? u.tenantId : null,
+            providerInfo: u && Array.isArray(u.providerData)
+              ? u.providerData.map(p => ({ providerId: p.providerId, email: p.email }))
+              : []
+          }
+        };
+        console.error('Firestore Error: ', JSON.stringify(errInfo));
+        throw new Error(JSON.stringify(errInfo));
+      }
+
+      function captureViewState() {
+        const vs = {
+          activeTab: activeTabId,
+          sidebarOpen: sidebarOpenState,
+          elevCollapsed,
+          labelMode,
+          escapeMode,
+          basemap: activeBasemapKey,
+          aiDrawerOpen: typeof isAiDrawerOpen === 'function' ? isAiDrawerOpen() : false,
+          aiActiveTab: typeof aiActiveTab !== 'undefined' ? aiActiveTab : 'chat'
+        };
+        try {
+          if (typeof map !== 'undefined' && map && map.getCenter) {
+            const c = map.getCenter();
+            if (c && Number.isFinite(c.lat) && Number.isFinite(c.lng)) {
+              vs.mapCenter = [Number(c.lat.toFixed(5)), Number(c.lng.toFixed(5))];
+              vs.mapZoom = map.getZoom();
+            }
+          }
+        } catch (_) {}
+        return vs;
+      }
+
       function buildPersistPayload() {
         const gear = {};
         Object.keys(gearChecks).forEach(k => { if (k !== 'samtai') gear[k] = Array.from(gearChecks[k]); });
         return {
-          version: 3,
+          version: 4,
           savedAt: new Date().toLocaleTimeString('zh-Hant', { hour12: false }),
+          updatedAtMs: Date.now(),
           currentActivity,
           editableStore,
           plans: {
@@ -1021,8 +1099,50 @@
             mcpState: { ...mcpState },
             stState: { ...stState, gearChecked: Array.from(stState.gearChecked) },
             gear
-          }
+          },
+          viewState: captureViewState()
         };
+      }
+
+      function showCloudPopupFallback(msg) {
+        const box = document.getElementById('cloud-popup-fallback');
+        const msgEl = document.getElementById('cloud-popup-msg');
+        const link = document.getElementById('cloud-standalone-link');
+        const standaloneUrl = new URL(window.location.href);
+        if (standaloneUrl.hostname === '127.0.0.1') standaloneUrl.hostname = 'localhost';
+        if (link) link.href = standaloneUrl.toString();
+        if (msgEl && msg) msgEl.textContent = msg;
+        if (box) box.classList.remove('hidden');
+      }
+
+      function hideCloudPopupFallback() {
+        const box = document.getElementById('cloud-popup-fallback');
+        if (box) box.classList.add('hidden');
+      }
+
+      function updateCloudAuthUI() {
+        const info = document.getElementById('cloud-auth-info');
+        const btnIn = document.getElementById('btn-cloud-signin');
+        const btnOut = document.getElementById('btn-cloud-signout');
+        if (!info || !btnIn || !btnOut) return;
+
+        if (cloudUser) {
+          hideCloudPopupFallback();
+          const label = cloudUser.displayName || cloudUser.email || 'Google 帳戶';
+          const statusSub = isSavingCloud
+            ? '同步中…'
+            : (lastSavedTime ? `已同步 ${lastSavedTime}` : '已連線雲端');
+          const avatarHtml = cloudUser.photoURL
+            ? `<img src="${escHtml(cloudUser.photoURL)}" alt="" referrerpolicy="no-referrer" class="w-5 h-5 rounded-full border border-emerald-400/60 shrink-0">`
+            : `<span class="w-5 h-5 rounded-full bg-emerald-500/25 border border-emerald-400/60 text-emerald-300 font-extrabold text-[10px] flex items-center justify-center shrink-0">${escHtml(label.slice(0, 1).toUpperCase())}</span>`;
+          info.innerHTML = `${avatarHtml}<div class="min-w-0 leading-tight"><div class="text-white font-bold truncate">${escHtml(label)}</div><div class="text-[9.5px] font-mono ${isSavingCloud ? 'text-amber-300' : 'text-emerald-300'} truncate">☁️ ${escHtml(statusSub)}</div></div>`;
+          btnIn.classList.add('hidden');
+          btnOut.classList.remove('hidden');
+        } else {
+          info.innerHTML = `<i class="fa-solid fa-cloud text-sky-400 shrink-0"></i><span class="truncate text-slate-300">登入 Google 開啟雲端自動存檔</span>`;
+          btnIn.classList.remove('hidden');
+          btnOut.classList.add('hidden');
+        }
       }
 
       function updateSaveStatusUI() {
@@ -1035,16 +1155,23 @@
         const sideStatus = document.getElementById('sidebar-save-status');
 
         if (btnTopSave) {
-          if (hasUnsavedChanges) {
-            btnTopSave.textContent = '💾 保存修改 ●';
+          if (isSavingCloud) {
+            btnTopSave.textContent = '☁️ 同步中…';
+            btnTopSave.className = 'whitespace-nowrap px-2.5 py-1 rounded-lg bg-sky-500/25 border border-sky-400/60 text-sky-200 text-[11px] font-bold shadow transition shrink-0';
+          } else if (hasUnsavedChanges) {
+            btnTopSave.textContent = cloudReady ? '☁️ 保存修改 ●' : '💾 登入並保存 ●';
             btnTopSave.className = 'whitespace-nowrap px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold shadow transition shrink-0';
           } else {
-            btnTopSave.textContent = lastSavedTime ? (cloudReady ? `☁️ 已存 ${lastSavedTime}` : `✅ 已存 ${lastSavedTime}`) : (cloudReady ? '☁️ 雲端就緒' : '💾 保存修改');
+            btnTopSave.textContent = cloudReady
+              ? (lastSavedTime ? `☁️ 已存 ${lastSavedTime}` : '☁️ 雲端已連線')
+              : '☁️ 登入雲端保存';
             btnTopSave.className = 'whitespace-nowrap px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-emerald-500/50 text-emerald-300 text-[11px] font-bold shadow transition shrink-0';
           }
         }
         if (btnEdSave) {
-          btnEdSave.textContent = hasUnsavedChanges ? '💾 保存修改 ●' : (lastSavedTime ? `✅ 已保存 ${lastSavedTime}` : '💾 保存修改');
+          btnEdSave.textContent = hasUnsavedChanges
+            ? (cloudReady ? '☁️ 保存修改 ●' : '💾 登入並保存 ●')
+            : (lastSavedTime && cloudReady ? `☁️ 已存 ${lastSavedTime}` : '☁️ 雲端保存');
         }
         if (btnEdUndo) {
           btnEdUndo.textContent = undoCnt > 0 ? `↩️ 上一步(${undoCnt})` : '↩️ 上一步';
@@ -1054,16 +1181,35 @@
           btnEdRevert.classList.toggle('opacity-45', !savedStoreSnapshot);
         }
         if (sideStatus) {
-          if (hasUnsavedChanges) {
-            sideStatus.textContent = `● 未保存 (可退回${undoCnt}步)`;
+          if (isSavingCloud) {
+            sideStatus.textContent = '☁️ 同步中…';
+            sideStatus.className = 'text-[10px] font-mono text-sky-300 font-bold';
+          } else if (hasUnsavedChanges) {
+            sideStatus.textContent = cloudReady ? `● 未同步 (可退回${undoCnt}步)` : '● 未登入雲端';
             sideStatus.className = 'text-[10px] font-mono text-amber-300 font-bold';
-          } else if (lastSavedTime) {
-            sideStatus.textContent = `${cloudReady ? '☁️' : '✅'} 已保存 ${lastSavedTime}`;
+          } else if (cloudReady && lastSavedTime) {
+            sideStatus.textContent = `☁️ 已同步 ${lastSavedTime}`;
             sideStatus.className = 'text-[10px] font-mono text-emerald-300 font-bold';
           } else {
-            sideStatus.textContent = cloudReady ? '☁️ 雲端已連線' : '本機存檔就緒';
+            sideStatus.textContent = cloudReady ? '☁️ 雲端已連線' : '未登入雲端';
             sideStatus.className = 'text-[10px] font-mono text-slate-400';
           }
+        }
+        updateCloudAuthUI();
+      }
+
+      function scheduleViewAutoSave(delay = 1100) {
+        if (isRestoringView || !autoSaveEnabled || !cloudReady || !cloudUser) return;
+        clearTimeout(autoSaveTimer);
+        autoSaveTimer = setTimeout(() => { saveEditsToStorage(true); }, delay);
+      }
+
+      function flushPendingCloudSave() {
+        if (!cloudReady || !cloudUser || isRestoringView) return;
+        if (autoSaveTimer || hasUnsavedChanges) {
+          clearTimeout(autoSaveTimer);
+          autoSaveTimer = null;
+          saveEditsToStorage(true);
         }
       }
 
@@ -1077,47 +1223,192 @@
         hasUnsavedChanges = true;
         updateSaveStatusUI();
 
-        if (autoSaveEnabled) {
+        if (autoSaveEnabled && cloudReady && cloudUser) {
           clearTimeout(autoSaveTimer);
           autoSaveTimer = setTimeout(() => { saveEditsToStorage(true); }, 900);
         }
       }
 
-      async function saveEditsToStorage(silent = false) {
+      async function signInWithGoogleForCloud(fromSaveAction = false) {
+        const standaloneUrl = new URL(window.location.href);
+        if (standaloneUrl.hostname === '127.0.0.1') {
+          standaloneUrl.hostname = 'localhost';
+          window.location.replace(standaloneUrl.toString());
+          return false;
+        }
+        if (!cloudAuth || !cloudDb) {
+          showToast('雲端設定尚未載入，請重新整理網頁再試');
+          return false;
+        }
+        if (window.self !== window.top) {
+          showCloudPopupFallback('目前在內嵌預覽視窗中，請按下方按鈕在新分頁開啟以完成 Google 登入：');
+        }
+        pendingSaveAfterSignIn = !!fromSaveAction;
         try {
-          const payload = buildPersistPayload();
-          const serialized = JSON.stringify(payload);
-          if (savedStoreSnapshot && savedStoreSnapshot !== serialized) {
-            prevSavedSnapshot = savedStoreSnapshot;
-            try { localStorage.setItem(STORAGE_PREV_KEY, prevSavedSnapshot); } catch (e) {}
+          const provider = new GoogleAuthProvider();
+          const cred = await signInWithPopup(cloudAuth, provider);
+          cloudUser = cred.user;
+          cloudDocRef = doc(cloudDb, 'plannerStates', cloudUser.uid);
+          cloudReady = true;
+          hideCloudPopupFallback();
+          updateSaveStatusUI();
+          return true;
+        } catch (err) {
+          pendingSaveAfterSignIn = false;
+          const code = err && err.code ? err.code : '';
+          if (['auth/popup-blocked', 'auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/unauthorized-domain'].includes(code)) {
+            const msg = code === 'auth/unauthorized-domain'
+              ? '此網域授權仍在生效中（約需 1 分鐘），請稍候重新整理，或在新視窗開啟：'
+              : '登入視窗未能完成（可能被瀏覽器封鎖），請按下方按鈕在新視窗開啟再登入：';
+            showCloudPopupFallback(msg);
+            showToast('請在新視窗完成 Google 登入以啟用雲端存檔');
+          } else {
+            console.error('Google Sign-In Error:', err);
+            showToast(`Google 登入失敗：${code || (err && err.message) || '請稍後再試'}`);
           }
+          return false;
+        }
+      }
+
+      async function signOutFromCloud() {
+        if (!cloudAuth) return;
+        if (cloudReady && cloudUser && (hasUnsavedChanges || autoSaveTimer)) {
+          clearTimeout(autoSaveTimer);
+          autoSaveTimer = null;
+          await saveEditsToStorage(true);
+        }
+        try {
+          await signOut(cloudAuth);
+          showToast('已登出 Google 帳戶（你的雲端存檔已安全保留）');
+        } catch (err) {
+          showToast('登出失敗，請稍後再試');
+        }
+      }
+
+      async function saveEditsToStorage(silent = false) {
+        clearTimeout(autoSaveTimer);
+        autoSaveTimer = null;
+
+        if (!cloudUser || !cloudDocRef) {
+          if (silent) return;
+          const ok = await signInWithGoogleForCloud(true);
+          if (!ok || !cloudUser || !cloudDocRef) return;
+        }
+        if (cloudCreatedAt === null) {
+          try {
+            const existing = await getDoc(cloudDocRef);
+            if (existing.exists() && Number.isInteger(existing.data().createdAt)) {
+              cloudCreatedAt = existing.data().createdAt;
+            }
+          } catch (_) {}
+        }
+
+        const payload = buildPersistPayload();
+        const serialized = JSON.stringify(payload);
+        if (serialized.length > 690000) {
+          if (!silent) showToast('存檔資料過大（超過 690 KB），請精簡部分自訂軌跡或改用「匯出修改檔」備份');
+          return;
+        }
+
+        const nextPrev = (savedStoreSnapshot && savedStoreSnapshot !== serialized)
+          ? savedStoreSnapshot
+          : (prevSavedSnapshot || '');
+        const safePrev = nextPrev.length <= 195000 ? nextPrev : '';
+        const meta = getPlanMeta(currentActivity);
+        const createdMs = Number.isInteger(cloudCreatedAt) && cloudCreatedAt > 0 ? cloudCreatedAt : Date.now();
+        const nowMs = Math.max(Date.now(), createdMs);
+
+        const docData = {
+          ownerId: cloudUser.uid,
+          version: 4,
+          payload: serialized,
+          prevPayload: safePrev,
+          savedAt: String(payload.savedAt || '').slice(0, 64),
+          activePlanName: `${meta.icon} ${meta.name}`.slice(0, 80),
+          planCount: Math.max(1, Math.min(200, visiblePlanIds().length)),
+          createdAt: createdMs,
+          updatedAt: nowMs
+        };
+
+        isSavingCloud = true;
+        updateSaveStatusUI();
+        try {
+          await setDoc(cloudDocRef, docData);
+          cloudCreatedAt = createdMs;
+          if (savedStoreSnapshot && savedStoreSnapshot !== serialized) prevSavedSnapshot = savedStoreSnapshot;
           savedStoreSnapshot = serialized;
           lastSavedTime = payload.savedAt;
           hasUnsavedChanges = false;
-
-          try { localStorage.setItem(STORAGE_KEY, serialized); } catch (e) {}
-
-          let cloudOk = false;
-          if (cloudReady && cloudDocRef) {
-            try {
-              await setDoc(cloudDocRef, {
-                payload: serialized,
-                prevPayload: prevSavedSnapshot || '',
-                updatedAt: Date.now()
-              });
-              cloudOk = true;
-            } catch (e) {}
-          }
-
+          pendingSaveAfterSignIn = false;
+          isSavingCloud = false;
           updateSaveStatusUI();
           if (!silent) {
-            showToast(cloudOk
-              ? `☁️ 已永久保存至雲端與本機 (${lastSavedTime})，關閉或重整網頁皆保留！`
-              : `✅ 已永久保存修改 (${lastSavedTime})，重整網頁將自動載入！`);
+            showToast(`☁️ 已保存至雲端 (${lastSavedTime})，關閉網頁重開將自動還原此畫面！`);
           }
         } catch (err) {
-          showToast('保存失敗，建議於「圖層工具」匯出 .json 修改檔備份');
+          isSavingCloud = false;
+          pendingSaveAfterSignIn = false;
+          updateSaveStatusUI();
+          const msg = err && err.message ? err.message : String(err);
+          if (msg.includes('Missing or insufficient permissions') || (err && err.code === 'permission-denied')) {
+            try { handleFirestoreError(err, OperationType.WRITE, `plannerStates/${cloudUser.uid}`); } catch (_) {}
+          } else {
+            console.error('Cloud save error:', err);
+          }
+          if (!silent) showToast('雲端保存失敗，請檢查網絡連線或於「圖層工具」匯出 .json 備份');
         }
+      }
+
+      function applyViewState(vs) {
+        if (!vs || typeof vs !== 'object') return false;
+        isRestoringView = true;
+        let restoredMapView = false;
+        try {
+          if (vs.activeTab && TAB_DEFS.some(([t]) => t === vs.activeTab)) setTab(vs.activeTab);
+          if (typeof vs.sidebarOpen === 'boolean' && window.innerWidth >= 768) setSidebar(vs.sidebarOpen);
+          if (typeof vs.elevCollapsed === 'boolean' && vs.elevCollapsed !== elevCollapsed) {
+            elevCollapsed = vs.elevCollapsed;
+            const eb = document.getElementById('elev-body');
+            const ec = document.getElementById('elev-chev');
+            const et = document.getElementById('elev-txt');
+            if (eb) eb.classList.toggle('hidden', elevCollapsed);
+            if (ec) ec.className = elevCollapsed ? 'fa-solid fa-chevron-up' : 'fa-solid fa-chevron-down';
+            if (et) et.textContent = elevCollapsed ? '展開' : '收合';
+          }
+          if (['compact', 'full', 'hidden'].includes(vs.labelMode)) {
+            labelMode = vs.labelMode;
+            const lb = document.getElementById('btn-label-mode');
+            if (lb) lb.textContent = `🏷️ 標籤：${labelMode === 'compact' ? '精簡' : (labelMode === 'full' ? '完整' : '隱藏')}`;
+          }
+          if (['all', 'focus', 'hide'].includes(vs.escapeMode)) {
+            escapeMode = vs.escapeMode;
+            document.querySelectorAll('.esc-mode-btn').forEach(x => {
+              x.className = x.dataset.escmode === escapeMode
+                ? 'esc-mode-btn px-2 py-0.5 rounded font-bold bg-teal-500 text-slate-950 transition'
+                : 'esc-mode-btn px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white transition';
+            });
+          }
+          if (vs.basemap && typeof applyBasemapByKey === 'function') applyBasemapByKey(vs.basemap);
+          if (typeof vs.aiDrawerOpen === 'boolean' && typeof openAiDrawer === 'function' && typeof closeAiDrawer === 'function') {
+            if (vs.aiDrawerOpen) openAiDrawer(['chat', 'gen', 'review'].includes(vs.aiActiveTab) ? vs.aiActiveTab : 'chat');
+            else closeAiDrawer();
+          }
+          if (Array.isArray(vs.mapCenter) && vs.mapCenter.length === 2 &&
+              Number.isFinite(Number(vs.mapCenter[0])) && Number.isFinite(Number(vs.mapCenter[1])) &&
+              Number.isFinite(Number(vs.mapZoom))) {
+            const lat = Number(vs.mapCenter[0]);
+            const lng = Number(vs.mapCenter[1]);
+            const zoom = Math.max(5, Math.min(18, Math.round(Number(vs.mapZoom))));
+            if (lat >= -85 && lat <= 85 && lng >= -180 && lng <= 180) {
+              map.setView([lat, lng], zoom, { animate: false });
+              lastZoomBucket = zoom >= 14;
+              restoredMapView = true;
+            }
+          }
+        } finally {
+          setTimeout(() => { isRestoringView = false; }, 450);
+        }
+        return restoredMapView;
       }
 
       function applyLoadedSnapshot(parsed, pushCurrentToUndo = false) {
@@ -1173,7 +1464,7 @@
 
       function revertToLastSaved() {
         if (!savedStoreSnapshot) {
-          showToast('尚未有已保存的紀錄；如需退回剛才的改動請按 ↩️ 上一步');
+          showToast('尚未有已保存的雲端紀錄；如需退回剛才的改動請按 ↩️ 上一步');
           return;
         }
         try {
@@ -1183,7 +1474,7 @@
               hasUnsavedChanges = false;
               renderAll(false);
               updateSaveStatusUI();
-              showToast(`⏪ 已捨棄未保存改動，還原至上次保存 (${parsed.savedAt || ''})`);
+              showToast(`⏪ 已捨棄未保存改動，還原至上次雲端保存 (${parsed.savedAt || ''})`);
             }
           } else if (prevSavedSnapshot) {
             const parsed = JSON.parse(prevSavedSnapshot);
@@ -1217,6 +1508,7 @@
         hasUnsavedChanges = true;
         renderAll(false);
         updateSaveStatusUI();
+        if (autoSaveEnabled && cloudReady && cloudUser) scheduleViewAutoSave(900);
         showToast('↩️ 已還原上一次修改');
       }
 
@@ -1232,6 +1524,7 @@
         hasUnsavedChanges = true;
         renderAll(false);
         updateSaveStatusUI();
+        if (autoSaveEnabled && cloudReady && cloudUser) scheduleViewAutoSave(900);
         showToast('↪️ 已重做修改');
       }
 
@@ -1253,55 +1546,93 @@
       }
 
       async function initCloudAndLoadSaved() {
-        // 1. Load local backup first for 0ms startup
         try {
-          const localRaw = localStorage.getItem(STORAGE_KEY);
-          const localPrev = localStorage.getItem(STORAGE_PREV_KEY);
-          if (localPrev) prevSavedSnapshot = localPrev;
-          if (localRaw) {
-            const parsed = JSON.parse(localRaw);
-            if (applyLoadedSnapshot(parsed, false)) {
-              savedStoreSnapshot = localRaw;
-              lastSavedTime = parsed.savedAt || null;
-              hasUnsavedChanges = false;
-            }
-          }
-        } catch (e) {}
-
-        // 2. Try connecting Firebase Firestore if runtime config exists
-        try {
+          let fbCfg = null;
           if (typeof window.__firebase_config !== 'undefined' && window.__firebase_config) {
-            const fbCfg = typeof window.__firebase_config === 'string'
+            fbCfg = typeof window.__firebase_config === 'string'
               ? JSON.parse(window.__firebase_config)
               : window.__firebase_config;
-            const appId = typeof window.__app_id !== 'undefined' ? window.__app_id : 'hk-outdoor-3in1';
-            const app = initializeApp(fbCfg);
-            const auth = getAuth(app);
-            if (typeof window.__initial_auth_token !== 'undefined' && window.__initial_auth_token) {
-              await signInWithCustomToken(auth, window.__initial_auth_token);
-            } else {
-              await signInAnonymously(auth);
-            }
-            const uid = auth.currentUser ? auth.currentUser.uid : 'anon';
-            cloudDb = getFirestore(app);
-            cloudDocRef = doc(cloudDb, 'artifacts', appId, 'users', uid, 'planner', 'main_state');
-            cloudReady = true;
-
-            const snap = await getDoc(cloudDocRef);
-            if (snap.exists() && snap.data().payload) {
-              const cloudRaw = snap.data().payload;
-              const cloudPrev = snap.data().prevPayload || null;
-              if (cloudPrev) prevSavedSnapshot = cloudPrev;
-              const parsed = JSON.parse(cloudRaw);
-              if (applyLoadedSnapshot(parsed, false)) {
-                savedStoreSnapshot = cloudRaw;
-                lastSavedTime = parsed.savedAt || null;
-                hasUnsavedChanges = false;
-                try { localStorage.setItem(STORAGE_KEY, cloudRaw); } catch (e) {}
-              }
-            }
+          } else {
+            const resp = await fetch('./firebase-applet-config.json', { cache: 'no-cache' });
+            if (resp.ok) fbCfg = await resp.json();
           }
+          if (!fbCfg || !fbCfg.apiKey || !fbCfg.projectId) {
+            updateSaveStatusUI();
+            return;
+          }
+
+          const app = initializeApp(fbCfg);
+          cloudAuth = getAuth(app);
+          cloudDb = fbCfg.firestoreDatabaseId
+            ? getFirestore(app, fbCfg.firestoreDatabaseId)
+            : getFirestore(app);
+
+          onAuthStateChanged(cloudAuth, user => {
+            if (cloudUnsub) { cloudUnsub(); cloudUnsub = null; }
+            cloudInitialSnapHandled = false;
+            cloudUser = user || null;
+
+            if (!user) {
+              cloudDocRef = null;
+              cloudReady = false;
+              cloudCreatedAt = null;
+              updateSaveStatusUI();
+              return;
+            }
+
+            cloudDocRef = doc(cloudDb, 'plannerStates', user.uid);
+            cloudReady = true;
+            updateSaveStatusUI();
+
+            cloudUnsub = onSnapshot(
+              cloudDocRef,
+              snap => {
+                const isFirst = !cloudInitialSnapHandled;
+                cloudInitialSnapHandled = true;
+
+                if (snap.exists() && snap.data() && snap.data().payload) {
+                  const data = snap.data();
+                  if (Number.isInteger(data.createdAt)) cloudCreatedAt = data.createdAt;
+                  if (pendingSaveAfterSignIn) return;
+                  if (data.payload === savedStoreSnapshot || isSavingCloud) return;
+
+                  try {
+                    const parsed = JSON.parse(data.payload);
+                    if (data.prevPayload) prevSavedSnapshot = data.prevPayload;
+                    if (applyLoadedSnapshot(parsed, false)) {
+                      savedStoreSnapshot = data.payload;
+                      lastSavedTime = parsed.savedAt || data.savedAt || null;
+                      hasUnsavedChanges = false;
+                      const restoredMap = applyViewState(parsed.viewState);
+                      renderAll(!restoredMap);
+                      updateSaveStatusUI();
+                      if (isFirst) {
+                        showToast(`☁️ 已從雲端自動還原上次畫面 (${lastSavedTime || ''})`);
+                      } else {
+                        showToast(`☁️ 已同步來自其他裝置的雲端更新 (${lastSavedTime || ''})`);
+                      }
+                    }
+                  } catch (parseErr) {
+                    console.error('Failed to parse cloud payload:', parseErr);
+                  }
+                } else if (isFirst && !pendingSaveAfterSignIn && autoSaveEnabled) {
+                  saveEditsToStorage(true);
+                }
+              },
+              err => {
+                cloudReady = false;
+                updateSaveStatusUI();
+                const msg = err && err.message ? err.message : String(err);
+                if (msg.includes('Missing or insufficient permissions') || (err && err.code === 'permission-denied')) {
+                  try { handleFirestoreError(err, OperationType.GET, `plannerStates/${user.uid}`); } catch (_) {}
+                } else {
+                  console.error('Firestore listener error:', err);
+                }
+              }
+            );
+          });
         } catch (e) {
+          console.error('Cloud init failed:', e);
           cloudReady = false;
         }
 
@@ -1347,6 +1678,22 @@
         { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors' }
       );
 
+      const BASEMAP_LAYERS = {
+        hkTopo: hkTopoLayer,
+        sat: satLayer,
+        openTopo: openTopoLayer,
+        osm: osmLayer
+      };
+
+      function applyBasemapByKey(key) {
+        if (!BASEMAP_LAYERS[key] || key === activeBasemapKey) return;
+        Object.entries(BASEMAP_LAYERS).forEach(([k, layer]) => {
+          if (k === key) { if (!map.hasLayer(layer)) layer.addTo(map); }
+          else if (map.hasLayer(layer)) map.removeLayer(layer);
+        });
+        activeBasemapKey = key;
+      }
+
       L.control.layers(
         {
           '🗺️ 香港官方中文地形圖（預設）': hkTopoLayer,
@@ -1357,6 +1704,14 @@
         null,
         { position: 'topright', collapsed: true }
       ).addTo(map);
+
+      map.on('baselayerchange', e => {
+        const found = Object.entries(BASEMAP_LAYERS).find(([, layer]) => layer === e.layer);
+        if (found) {
+          activeBasemapKey = found[0];
+          scheduleViewAutoSave(900);
+        }
+      });
 
       // Dedicated Layer Groups (strictly cleared on every activity switch!)
       const routeGroup = L.layerGroup().addTo(map);
@@ -2791,7 +3146,7 @@
       function markDirty() {
         hasUnsavedChanges = true;
         updateSaveStatusUI();
-        if (autoSaveEnabled) {
+        if (autoSaveEnabled && cloudReady && cloudUser) {
           clearTimeout(autoSaveTimer);
           autoSaveTimer = setTimeout(() => { saveEditsToStorage(true); }, 900);
         }
@@ -4383,6 +4738,11 @@ ${wpts}${trks}</gpx>
             renderVertexHandles();
           }
           lastZoomBucket = bucket;
+          scheduleViewAutoSave(1400);
+        });
+
+        map.on('moveend', () => {
+          scheduleViewAutoSave(1400);
         });
       }
 
@@ -4390,11 +4750,13 @@ ${wpts}${trks}</gpx>
       // 14. SIDEBAR / TABS / DOM EVENT WIRING
       // =========================================================================
       function setSidebar(open) {
+        sidebarOpenState = !!open;
         const sb = document.getElementById('sidebar');
         sb.classList.toggle('sb-open', open);
         sb.classList.toggle('sb-closed', !open);
         document.getElementById('btn-open-sidebar').classList.toggle('hidden', open);
         setTimeout(() => { map.invalidateSize(); renderElevationSVG(); }, 300);
+        scheduleViewAutoSave(800);
       }
 
       const TAB_DEFS = [
@@ -4405,6 +4767,7 @@ ${wpts}${trks}</gpx>
       ];
 
       function setTab(tabId) {
+        activeTabId = tabId;
         TAB_DEFS.forEach(([t, p]) => {
           const on = t === tabId;
           document.getElementById(p).classList.toggle('hidden', !on);
@@ -4412,6 +4775,7 @@ ${wpts}${trks}</gpx>
             ? 'py-1.5 rounded-lg font-bold bg-slate-700 text-white shadow transition'
             : 'py-1.5 rounded-lg font-semibold text-slate-400 hover:text-white transition';
         });
+        scheduleViewAutoSave(800);
       }
 
       function switchActivity(act) {
@@ -4429,11 +4793,19 @@ ${wpts}${trks}</gpx>
         renderAll(true);
         const meta = getPlanMeta(act);
         showToast(`已切換至 ${meta.icon} ${meta.name}`);
+        scheduleViewAutoSave(700);
       }
 
       function bindUI() {
         const $ = id => document.getElementById(id);
         const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
+
+        on('btn-cloud-signin', 'click', () => signInWithGoogleForCloud(false));
+        on('btn-cloud-signout', 'click', signOutFromCloud);
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden') flushPendingCloudSave();
+        });
+        window.addEventListener('pagehide', () => flushPendingCloudSave());
 
         on('btn-plan-modal-close', 'click', closePlanManager);
         on('plan-modal', 'click', e => { if (e.target.id === 'plan-modal') closePlanManager(); });
@@ -4451,7 +4823,7 @@ ${wpts}${trks}</gpx>
             const a = pa.dataset.planaction;
             if (a === 'manage') openPlanManager();
             else if (a === 'duplicate') duplicateCurrentPlan();
-            else if (a === 'startdraw') { setEditMode(true, 'add_node'); showToast('➕ 點擊地圖逐點加入站點，完成後按 💾 保存修改'); if (window.innerWidth < 768) setSidebar(false); }
+            else if (a === 'startdraw') { setEditMode(true, 'add_node'); showToast('➕ 點擊地圖逐點加入站點，完成後按 ☁️ 保存修改'); if (window.innerWidth < 768) setSidebar(false); }
             return;
           }
           const da = e.target.closest('[data-dayaction]');
@@ -4492,6 +4864,7 @@ ${wpts}${trks}</gpx>
           });
           renderMapLayers();
           renderVertexHandles();
+          scheduleViewAutoSave(800);
         }));
 
         // Sidebar & elevation dock
@@ -4503,6 +4876,7 @@ ${wpts}${trks}</gpx>
           $('elev-chev').className = elevCollapsed ? 'fa-solid fa-chevron-up' : 'fa-solid fa-chevron-down';
           $('elev-txt').textContent = elevCollapsed ? '展開' : '收合';
           setTimeout(() => { map.invalidateSize(); renderElevationSVG(); }, 50);
+          scheduleViewAutoSave(800);
         });
 
         // Label mode
@@ -4511,6 +4885,7 @@ ${wpts}${trks}</gpx>
           $('btn-label-mode').textContent = `🏷️ 標籤：${labelMode === 'compact' ? '精簡' : (labelMode === 'full' ? '完整' : '隱藏')}`;
           renderMapLayers();
           renderVertexHandles();
+          scheduleViewAutoSave(800);
         });
 
         // Edit mode & tools
@@ -4560,8 +4935,8 @@ ${wpts}${trks}</gpx>
         ['btn-ed-reset', 'btn-draw-clear'].forEach(id => on(id, 'click', resetCurrentEdits));
         on('toggle-auto-save', 'change', e => {
           autoSaveEnabled = e.target.checked;
-          showToast(autoSaveEnabled ? '⚡ 已開啟修改後自動保存' : '已關閉自動保存');
-          if (autoSaveEnabled && hasUnsavedChanges) saveEditsToStorage(true);
+          showToast(autoSaveEnabled ? '⚡ 已開啟雲端自動保存（包含上次畫面）' : '已關閉自動保存');
+          if (autoSaveEnabled && cloudReady && cloudUser) saveEditsToStorage(true);
         });
 
         // Custom routes / markers management
@@ -5101,6 +5476,7 @@ ${wpts}${trks}</gpx>
         } else if (tab === 'review') {
           syncAiContextUI();
         }
+        scheduleViewAutoSave(900);
       }
 
       function openAiDrawer(tab = null) {
@@ -5116,12 +5492,14 @@ ${wpts}${trks}</gpx>
         if (tab) setAiTab(tab);
         else renderAiChat();
         setTimeout(() => { map.invalidateSize(); renderElevationSVG(); }, 60);
+        scheduleViewAutoSave(900);
       }
 
       function closeAiDrawer() {
         const drawer = document.getElementById('ai-drawer');
         if (drawer) drawer.classList.add('hidden');
         setTimeout(() => { map.invalidateSize(); renderElevationSVG(); }, 60);
+        scheduleViewAutoSave(900);
       }
 
       function syncAiContextUI() {
@@ -5979,10 +6357,8 @@ JSON 格式：
       renderAll(true);
       lastZoomBucket = map.getZoom() >= 14;
 
-      await initCloudAndLoadSaved();
-      syncActivityButtonsUI();
-      renderAll(true);
       document.getElementById('toggle-auto-save').checked = autoSaveEnabled;
+      await initCloudAndLoadSaved();
     }
 
     initApp().catch(err => {

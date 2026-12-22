@@ -1,0 +1,12 @@
+{
+  "name": "hk-outdoor-route-planner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hong Kong Outdoor Route Planner with Cloud Save and AI Assistant",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

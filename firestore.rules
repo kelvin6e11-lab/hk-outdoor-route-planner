@@ -1,0 +1,71 @@
+rules_version = '2';
+
+// Assumed Data Model:
+//   Collection plannerStates (ID: {stateId} == request.auth.uid) ->
+//     ownerId: string (required, immutable, == stateId == request.auth.uid, size 1..128)
+//     version: int (required, 1..10)
+//     payload: string (required, JSON-serialized planner workspace + last viewState, size 2..700000)
+//     prevPayload: string (optional, previous saved snapshot JSON, size 0..200000)
+//     savedAt: string (required, display timestamp, size 1..64)
+//     activePlanName: string (optional, size 0..80)
+//     planCount: int (optional, 1..200)
+//     createdAt: int (required, immutable, epoch ms > 0)
+//     updatedAt: int (required, epoch ms >= createdAt)
+//
+// Access Matrix:
+//   Collection plannerStates/{stateId}:
+//     get: owner only (request.auth.uid == stateId)
+//     list: denied (single-document access by UID only; prevents collection enumeration)
+//     create: owner only (stateId == request.auth.uid && ownerId == request.auth.uid && valid schema)
+//     update: owner only (stateId == request.auth.uid && resource.data.ownerId == request.auth.uid && immutable ownerId/createdAt && valid schema)
+//     delete: owner only (stateId == request.auth.uid && resource.data.ownerId == request.auth.uid)
+//   All other paths: denied by default.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidPlannerState(data) {
+      return data.keys().hasAll(['ownerId', 'version', 'payload', 'savedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'version', 'payload', 'prevPayload', 'savedAt', 'activePlanName', 'planCount', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.version is int && data.version >= 1 && data.version <= 10
+        && data.payload is string && data.payload.size() >= 2 && data.payload.size() <= 700000
+        && (!('prevPayload' in data) || (data.prevPayload is string && data.prevPayload.size() <= 200000))
+        && data.savedAt is string && data.savedAt.size() >= 1 && data.savedAt.size() <= 64
+        && (!('activePlanName' in data) || (data.activePlanName is string && data.activePlanName.size() <= 80))
+        && (!('planCount' in data) || (data.planCount is int && data.planCount >= 1 && data.planCount <= 200))
+        && data.createdAt is int && data.createdAt > 0
+        && data.updatedAt is int && data.updatedAt >= data.createdAt;
+    }
+
+    match /plannerStates/{stateId} {
+      allow get: if isOwner(stateId);
+      allow list: if false;
+      allow create: if isOwner(stateId)
+        && request.resource.data.ownerId == stateId
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidPlannerState(request.resource.data);
+      allow update: if isOwner(stateId)
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+        && isValidPlannerState(request.resource.data);
+      allow delete: if isOwner(stateId)
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
