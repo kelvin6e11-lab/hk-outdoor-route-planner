@@ -745,8 +745,11 @@
 
       <!-- Collapsible API Key & Model Settings -->
       <div id="ai-settings-panel" class="hidden rounded-xl bg-slate-900 border border-violet-500/40 p-2.5 space-y-2 text-[11px]">
+        <div class="text-[10.5px] text-sky-200 leading-relaxed rounded-lg bg-sky-500/10 border border-sky-400/30 px-2 py-1.5">
+          💡 <strong>已有 Gemini 會員（例如 Ultra）？</strong>唔使金鑰：直接撳各分頁嘅「用 Gemini 網頁版」按鈕，系統會複製好計劃資料並開啟 gemini.google.com。
+        </div>
         <div class="text-[10.5px] text-slate-300 leading-relaxed">
-          前往 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-violet-300 underline hover:text-violet-200 font-bold">Google AI Studio</a> 免費取得 Gemini API 金鑰並貼上。金鑰<strong>只存於你的瀏覽器本機</strong>，不會上傳或寫入匯出檔案。
+          想喺呢度直接對話：前往 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-violet-300 underline hover:text-violet-200 font-bold">Google AI Studio</a> 免費取得 Gemini API 金鑰並貼上。金鑰<strong>只存於你的瀏覽器本機</strong>，不會上傳或寫入匯出檔案。
         </div>
         <div class="flex items-center gap-1">
           <input type="password" id="ai-api-key" autocomplete="off" spellcheck="false" placeholder="貼上 Gemini API 金鑰…" class="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] text-white font-mono focus:outline-none focus:border-violet-400">
@@ -793,6 +796,9 @@
           <button type="button" id="btn-ai-chat-send" class="px-3 py-2 rounded-xl bg-violet-500 hover:bg-violet-400 text-slate-950 font-extrabold text-xs shrink-0 transition active:scale-95">發送</button>
           <button type="button" id="btn-ai-chat-stop" class="hidden px-3 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-extrabold text-xs shrink-0 transition">停止</button>
         </div>
+        <button type="button" id="btn-ai-chat-gemini" class="w-full py-2 rounded-xl bg-gradient-to-r from-sky-500/25 to-violet-500/25 hover:from-sky-500/40 hover:to-violet-500/40 border border-sky-400/60 text-sky-100 font-extrabold text-xs transition flex items-center justify-center gap-1.5" title="複製目前計劃＋問題，並在新分頁開啟 gemini.google.com（使用你的 Gemini 會員，免 API 金鑰）">
+          <i class="fa-solid fa-arrow-up-right-from-square"></i> 用 Gemini 網頁版回答（免 API・用你的會員）
+        </button>
       </div>
     </div>
 
@@ -823,6 +829,16 @@
           <button type="button" id="btn-ai-gen-run" class="flex-1 py-2 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:opacity-95 text-slate-950 font-extrabold text-xs shadow transition active:scale-[0.98]">✨ 生成完整路線計劃</button>
           <button type="button" id="btn-ai-gen-stop" class="hidden px-3 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-extrabold text-xs transition">停止</button>
         </div>
+        <button type="button" id="btn-ai-gen-gemini" class="w-full py-2 rounded-xl bg-gradient-to-r from-sky-500/25 to-violet-500/25 hover:from-sky-500/40 hover:to-violet-500/40 border border-sky-400/60 text-sky-100 font-extrabold text-xs transition flex items-center justify-center gap-1.5">
+          <i class="fa-solid fa-arrow-up-right-from-square"></i> 用 Gemini 網頁版生成（免 API・用你的會員）
+        </button>
+        <details id="ai-gen-paste-box" class="rounded-lg bg-slate-950/70 border border-slate-700/80 px-2.5 py-2 text-[10.5px]">
+          <summary class="cursor-pointer font-bold text-sky-300 select-none">📋 已喺 Gemini 拎到回覆？貼上嚟預覽並加入計劃</summary>
+          <div class="pt-2 space-y-1.5">
+            <textarea id="ai-gen-paste" rows="4" placeholder="喺 Gemini 回覆嘅 JSON 區塊撳「複製」，再貼上呢度…" class="w-full resize-y bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-[10.5px] text-white font-mono placeholder-slate-500 focus:outline-none focus:border-violet-400"></textarea>
+            <button type="button" id="btn-ai-gen-paste-apply" class="w-full py-1.5 rounded-lg bg-violet-500 hover:bg-violet-400 text-slate-950 font-extrabold text-[11px]">✅ 讀取 Gemini 回覆</button>
+          </div>
+        </details>
       </div>
       <div id="ai-gen-result" class="space-y-2.5"></div>
     </div>
@@ -837,10 +853,37 @@
           <button type="button" id="btn-ai-review-run" class="flex-1 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:opacity-95 text-slate-950 font-extrabold text-xs shadow transition active:scale-[0.98]">🔍 全面分析目前計劃</button>
           <button type="button" id="btn-ai-review-stop" class="hidden px-3 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-extrabold text-xs transition">停止</button>
         </div>
+        <button type="button" id="btn-ai-review-gemini" class="w-full py-2 rounded-xl bg-gradient-to-r from-sky-500/25 to-violet-500/25 hover:from-sky-500/40 hover:to-violet-500/40 border border-sky-400/60 text-sky-100 font-extrabold text-xs transition flex items-center justify-center gap-1.5">
+          <i class="fa-solid fa-arrow-up-right-from-square"></i> 用 Gemini 網頁版分析（免 API・用你的會員）
+        </button>
+        <details id="ai-review-paste-box" class="rounded-lg bg-slate-950/70 border border-slate-700/80 px-2.5 py-2 text-[10.5px]">
+          <summary class="cursor-pointer font-bold text-sky-300 select-none">📋 已喺 Gemini 拎到回覆？貼上嚟顯示分析並一鍵套用</summary>
+          <div class="pt-2 space-y-1.5">
+            <textarea id="ai-review-paste" rows="4" placeholder="喺 Gemini 回覆嘅 JSON 區塊撳「複製」，再貼上呢度…" class="w-full resize-y bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-[10.5px] text-white font-mono placeholder-slate-500 focus:outline-none focus:border-amber-400"></textarea>
+            <button type="button" id="btn-ai-review-paste-apply" class="w-full py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px]">✅ 讀取 Gemini 回覆</button>
+          </div>
+        </details>
       </div>
       <div id="ai-review-result" class="space-y-2.5"></div>
     </div>
   </aside>
+
+  <!-- Gemini web handoff modal (no API key; uses the user's own Gemini subscription) -->
+  <div id="gemini-handoff" class="hidden fixed inset-0 z-[3600] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="w-full max-w-[460px] rounded-2xl bg-slate-900 border border-sky-400/50 shadow-2xl p-4 space-y-3 text-[11.5px] text-slate-200">
+      <div class="flex items-center justify-between gap-2">
+        <div class="text-sm font-extrabold text-white flex items-center gap-1.5"><i class="fa-solid fa-wand-magic-sparkles text-sky-300"></i><span id="gemini-handoff-title">用 Gemini 網頁版</span></div>
+        <button type="button" id="btn-gemini-handoff-close" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white" aria-label="關閉"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div id="gemini-handoff-status" class="rounded-lg px-2.5 py-2 text-[11px] leading-relaxed"></div>
+      <ol id="gemini-handoff-steps" class="list-decimal pl-5 space-y-1 text-[11px] text-slate-300 leading-relaxed"></ol>
+      <textarea id="gemini-handoff-text" readonly rows="5" class="w-full resize-none bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-[10px] text-slate-400 font-mono"></textarea>
+      <div class="grid grid-cols-2 gap-1.5">
+        <button type="button" id="btn-gemini-handoff-copy" class="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-bold text-xs">📋 再複製一次</button>
+        <a id="btn-gemini-handoff-open" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer" class="py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs text-center">🌐 開啟 Gemini</a>
+      </div>
+    </div>
+  </div>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -5653,8 +5696,9 @@ ${wpts}${trks}</gpx>
           badge.title = `已設定 API 金鑰 · 模型 ${model}`;
         } else {
           badge.className = 'px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 truncate max-w-[140px]';
-          badge.textContent = '未設金鑰';
-          badge.title = '請按齒輪輸入免費 Gemini API 金鑰';
+          badge.className = 'px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-sky-500/20 text-sky-200 border border-sky-400/40 truncate max-w-[150px]';
+          badge.textContent = 'Gemini 網頁版模式';
+          badge.title = '未設 API 金鑰：可用「用 Gemini 網頁版」按鈕（使用你的 Gemini 會員）；或按齒輪輸入 API 金鑰以喺頁內直接對話';
         }
       }
 
@@ -5690,9 +5734,6 @@ ${wpts}${trks}</gpx>
         if (!drawer) return;
         drawer.classList.remove('hidden');
         if (window.innerWidth < 768) setSidebar(false);
-        const key = readAiStorage(AI_KEY_STORAGE).trim();
-        const settings = document.getElementById('ai-settings-panel');
-        if (settings && !key) settings.classList.remove('hidden');
         syncAiKeyBadge();
         syncAiContextUI();
         if (tab) setAiTab(tab);
@@ -5849,9 +5890,9 @@ ${wpts}${trks}</gpx>
           if (panel) panel.classList.remove('hidden');
           const inp = document.getElementById('ai-api-key');
           if (inp) inp.focus();
-          setAiSettingsMsg('請先貼上免費 Gemini API 金鑰（可於 Google AI Studio 取得）。', 'err');
-          showToast('請先設定 Gemini API 金鑰');
-          const err = new Error('請先在右上角 ⚙️ 設定貼上你的 Gemini API 金鑰。');
+          setAiSettingsMsg('未設 API 金鑰：可改用各分頁的「用 Gemini 網頁版」按鈕（使用你的 Gemini 會員），或喺此貼上 API 金鑰。', 'err');
+          showToast('未設 API 金鑰 → 可撳「用 Gemini 網頁版」按鈕');
+          const err = new Error('未設 API 金鑰：可撳「用 Gemini 網頁版」按鈕用你的 Gemini 會員（免金鑰），或喺右上角 ⚙️ 貼上 API 金鑰。');
           err.code = 'NO_KEY';
           throw err;
         }
@@ -5970,6 +6011,7 @@ ${wpts}${trks}</gpx>
             <div class="rounded-xl bg-slate-800/60 border border-violet-500/30 p-3 space-y-2 text-[11px] text-slate-300">
               <div class="font-bold text-violet-300">👋 你好！我已讀取「${escHtml(meta.icon)} ${escHtml(meta.name)}」的完整資料</div>
               <div class="leading-relaxed text-slate-400">你可以直接問路線難度、時間與日落、天氣與潮汐考量、裝備清單或緊急撤退建議。</div>
+              ${readAiStorage(AI_KEY_STORAGE) ? '' : '<div class="leading-relaxed rounded-lg bg-sky-500/10 border border-sky-400/30 px-2 py-1.5 text-sky-200">💡 未設 API 金鑰都用得：喺下面輸入問題，再撳「用 Gemini 網頁版回答」，就會用你嘅 Gemini 會員（例如 Ultra）回答。</div>'}
               <div class="flex flex-wrap gap-1.5 pt-1">
                 ${quick.map(q => `<button type="button" data-ai-quick="${escHtml(q)}" class="text-left px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-violet-500/20 border border-slate-700 hover:border-violet-400/50 text-slate-200 text-[10.5px] transition">${escHtml(q)}</button>`).join('')}
               </div>
@@ -5989,6 +6031,10 @@ ${wpts}${trks}</gpx>
           return `<div class="flex justify-start"><div class="max-w-[94%] rounded-2xl rounded-tl-sm bg-slate-800/90 border border-slate-700/80 px-3 py-2 text-slate-200 break-words">${renderAiMarkdown(m.text)}</div></div>`;
         }).join('');
         box.scrollTop = box.scrollHeight;
+      }
+
+      function buildAiChatSystem() {
+        return `你是香港戶外活動（行山、綑邊、溯澗、露營、山跑）安全與路線規劃專家。請用簡潔實用的香港繁體中文回答，優先考慮安全、日落時間、天氣潮汐、補給及緊急撤退。回答時要緊扣以下使用者目前的計劃資料，若缺少即時天氣或潮汐數據請提醒對方出發前查閱香港天文台。\n\n=== 使用者目前計劃 ===\n${buildCurrentPlanContext()}`;
       }
 
       async function sendAiChat(overrideText = null) {
@@ -6012,7 +6058,7 @@ ${wpts}${trks}</gpx>
 
         aiChatAbort = new AbortController();
         try {
-          const system = `你是香港戶外活動（行山、綑邊、溯澗、露營、山跑）安全與路線規劃專家。請用簡潔實用的香港繁體中文回答，優先考慮安全、日落時間、天氣潮汐、補給及緊急撤退。回答時要緊扣以下使用者目前的計劃資料，若缺少即時天氣或潮汐數據請提醒對方出發前查閱香港天文台。\n\n=== 使用者目前計劃 ===\n${buildCurrentPlanContext()}`;
+          const system = buildAiChatSystem();
           const recent = hist.filter(m => !m.pending && !m.error).slice(-12);
           const contents = recent.map(m => ({ role: m.role, parts: [{ text: m.text }] }));
           const reply = await callGemini({ system, contents, expectJson: false, signal: aiChatAbort.signal });
@@ -6196,23 +6242,7 @@ ${wpts}${trks}</gpx>
           </div>`;
       }
 
-      async function runAiGeneratePlan() {
-        if (aiGenAbort) return;
-        const promptEl = document.getElementById('ai-gen-prompt');
-        const userDesc = promptEl ? promptEl.value.trim() : '';
-        if (!userDesc) { showToast('請先輸入你想生成的路線描述'); if (promptEl) promptEl.focus(); return; }
-        const forcedSunset = (document.getElementById('ai-gen-sunset') || {}).value || 'auto';
-
-        const runBtn = document.getElementById('btn-ai-gen-run');
-        const stopBtn = document.getElementById('btn-ai-gen-stop');
-        const box = document.getElementById('ai-gen-result');
-        if (runBtn) runBtn.disabled = true;
-        if (stopBtn) stopBtn.classList.remove('hidden');
-        if (box) box.innerHTML = `<div class="rounded-xl bg-slate-800/80 border border-violet-500/40 p-3 text-violet-300 flex items-center gap-2"><i class="fa-solid fa-spinner fa-spin"></i><span>Gemini 正在規劃香港路線、座標與安全裝備…</span></div>`;
-
-        aiGenAbort = new AbortController();
-        try {
-          const system = `你是香港戶外路線規劃專家。請嚴格只輸出一個合法 JSON 物件（不要任何多餘說明或 Markdown），為使用者建立香港戶外活動計劃。
+      const AI_GEN_SYSTEM = `你是香港戶外路線規劃專家。請嚴格只輸出一個合法 JSON 物件（不要任何多餘說明或 Markdown），為使用者建立香港戶外活動計劃。
 規則：
 1. 所有座標必須是真實準確的香港 WGS84 經緯度（lat 介乎 22.15 至 22.56，lng 介乎 113.82 至 114.45），按實際行進順序排列，每日 4 至 10 個主要站點。
 2. segType 只能是：trail（山徑）、road（車路／引水道）、stream（溯澗）、swim（游泳）、coast（綑邊）、mtr（鐵路）、transfer（車船接駁）。
@@ -6246,6 +6276,24 @@ JSON 格式：
   "gear": ["裝備1", "裝備2"],
   "tips": ["注意事項1", "注意事項2"]
 }`;
+
+      async function runAiGeneratePlan() {
+        if (aiGenAbort) return;
+        const promptEl = document.getElementById('ai-gen-prompt');
+        const userDesc = promptEl ? promptEl.value.trim() : '';
+        if (!userDesc) { showToast('請先輸入你想生成的路線描述'); if (promptEl) promptEl.focus(); return; }
+        const forcedSunset = (document.getElementById('ai-gen-sunset') || {}).value || 'auto';
+
+        const runBtn = document.getElementById('btn-ai-gen-run');
+        const stopBtn = document.getElementById('btn-ai-gen-stop');
+        const box = document.getElementById('ai-gen-result');
+        if (runBtn) runBtn.disabled = true;
+        if (stopBtn) stopBtn.classList.remove('hidden');
+        if (box) box.innerHTML = `<div class="rounded-xl bg-slate-800/80 border border-violet-500/40 p-3 text-violet-300 flex items-center gap-2"><i class="fa-solid fa-spinner fa-spin"></i><span>Gemini 正在規劃香港路線、座標與安全裝備…</span></div>`;
+
+        aiGenAbort = new AbortController();
+        try {
+          const system = AI_GEN_SYSTEM;
           const seasonHint = forcedSunset === 'auto' ? '' : `\n指定日落季節：${forcedSunset}`;
           const rawText = await callGemini({
             system,
@@ -6350,19 +6398,7 @@ JSON 格式：
           </div>`;
       }
 
-      async function runAiReviewPlan() {
-        if (aiReviewAbort) return;
-        const note = (document.getElementById('ai-review-note') || {}).value || '';
-        const runBtn = document.getElementById('btn-ai-review-run');
-        const stopBtn = document.getElementById('btn-ai-review-stop');
-        const box = document.getElementById('ai-review-result');
-        if (runBtn) runBtn.disabled = true;
-        if (stopBtn) stopBtn.classList.remove('hidden');
-        if (box) box.innerHTML = `<div class="rounded-xl bg-slate-800/80 border border-amber-500/40 p-3 text-amber-300 flex items-center gap-2"><i class="fa-solid fa-spinner fa-spin"></i><span>Gemini 正在檢查時間、日落、風險與裝備缺口…</span></div>`;
-
-        aiReviewAbort = new AbortController();
-        try {
-          const system = `你是香港戶外安全審查專家。請分析以下計劃的時間安排、日落餘裕、關門時間、步速合理性、撤退方案、路線風險與裝備缺口，並只輸出一個合法 JSON 物件（使用香港繁體中文）。
+      const AI_REVIEW_SYSTEM = `你是香港戶外安全審查專家。請分析以下計劃的時間安排、日落餘裕、關門時間、步速合理性、撤退方案、路線風險與裝備缺口，並只輸出一個合法 JSON 物件（使用香港繁體中文）。
 JSON 格式：
 {
   "score": "安全 | 需留意 | 高風險",
@@ -6377,6 +6413,20 @@ JSON 格式：
   ]
 }
 注意：suggestedHazards 的座標必須是真實香港座標（lat 22.15–22.56, lng 113.82–114.45）；若原本危險區已足夠可回傳空陣列。`;
+
+      async function runAiReviewPlan() {
+        if (aiReviewAbort) return;
+        const note = (document.getElementById('ai-review-note') || {}).value || '';
+        const runBtn = document.getElementById('btn-ai-review-run');
+        const stopBtn = document.getElementById('btn-ai-review-stop');
+        const box = document.getElementById('ai-review-result');
+        if (runBtn) runBtn.disabled = true;
+        if (stopBtn) stopBtn.classList.remove('hidden');
+        if (box) box.innerHTML = `<div class="rounded-xl bg-slate-800/80 border border-amber-500/40 p-3 text-amber-300 flex items-center gap-2"><i class="fa-solid fa-spinner fa-spin"></i><span>Gemini 正在檢查時間、日落、風險與裝備缺口…</span></div>`;
+
+        aiReviewAbort = new AbortController();
+        try {
+          const system = AI_REVIEW_SYSTEM;
           const userText = `請檢查以下計劃：${note.trim() ? `\n使用者補充情況：${note.trim()}` : ''}\n\n${buildCurrentPlanContext()}`;
           const rawText = await callGemini({
             system,
@@ -6432,6 +6482,146 @@ JSON 格式：
           btn.className = 'w-full py-1.5 px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-400 font-bold text-left';
           btn.textContent = '✅ 已套用至目前計劃（記得按 💾 保存修改）';
         }
+      }
+
+      // --- GEMINI WEB HANDOFF (no API key; uses the user's own Gemini subscription) ---
+      const GEMINI_WEB_URL = 'https://gemini.google.com/app';
+      const GEMINI_JSON_TAIL = '\n\n【輸出要求（以此為準）】請只輸出一個完整 JSON，並放喺一個 ```json 程式碼區塊入面，唔好加其他文字，方便我複製返去規劃系統。';
+      let geminiHandoffText = '';
+
+      function legacyCopyText(text) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.top = '-1000px';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          ta.setSelectionRange(0, text.length);
+          const ok = document.execCommand('copy');
+          ta.remove();
+          return !!ok;
+        } catch (_) {
+          return false;
+        }
+      }
+
+      function copyPromptText(text) {
+        if (legacyCopyText(text)) return Promise.resolve(true);
+        if (navigator.clipboard && window.isSecureContext) {
+          return navigator.clipboard.writeText(text).then(() => true).catch(() => false);
+        }
+        return Promise.resolve(false);
+      }
+
+      function openInGeminiWeb(promptText, mode) {
+        geminiHandoffText = promptText;
+        // Copy synchronously inside the click gesture, then open the new tab
+        const copyP = copyPromptText(promptText);
+        let win = null;
+        try { win = window.open(GEMINI_WEB_URL, '_blank'); } catch (_) { win = null; }
+        if (win) { try { win.opener = null; } catch (_) {} }
+        copyP.then(copied => showGeminiHandoff(mode, copied, !!win));
+      }
+
+      function showGeminiHandoff(mode, copied, opened) {
+        const modal = document.getElementById('gemini-handoff');
+        if (!modal) return;
+        const titles = { chat: '用 Gemini 網頁版回答', gen: '用 Gemini 網頁版生成計劃', review: '用 Gemini 網頁版分析計劃' };
+        document.getElementById('gemini-handoff-title').textContent = titles[mode] || '用 Gemini 網頁版';
+        const st = document.getElementById('gemini-handoff-status');
+        if (copied) {
+          st.className = 'rounded-lg px-2.5 py-2 text-[11px] leading-relaxed bg-emerald-950/70 border border-emerald-500/50 text-emerald-200';
+          st.textContent = opened
+            ? '✅ 已複製提示詞（包括目前計劃資料），並已喺新分頁開啟 Gemini。'
+            : '✅ 已複製提示詞。瀏覽器擋咗新分頁，請撳下面「🌐 開啟 Gemini」。';
+        } else {
+          st.className = 'rounded-lg px-2.5 py-2 text-[11px] leading-relaxed bg-amber-950/70 border border-amber-500/50 text-amber-200';
+          st.textContent = '⚠️ 自動複製失敗，請撳「📋 再複製一次」或手動全選下面文字複製。';
+        }
+        const steps = [
+          '喺 Gemini 用你嘅會員帳戶登入（Ultra 會用你嘅會員額度及模型）。',
+          '喺 Gemini 輸入框<strong>貼上</strong>（電腦 Ctrl+V／Cmd+V，手機長按 →「貼上」），再送出。'
+        ];
+        if (mode === 'gen') steps.push('Gemini 回覆後，撳 JSON 區塊右上角「複製」，返嚟「生成計劃」分頁打開「📋 貼上嚟預覽並加入計劃」，貼上後撳「✅ 讀取 Gemini 回覆」。');
+        else if (mode === 'review') steps.push('Gemini 回覆後，撳 JSON 區塊右上角「複製」，返嚟「檢查計劃」分頁打開「📋 貼上嚟顯示分析」，貼上後撳「✅ 讀取 Gemini 回覆」即可一鍵套用建議。');
+        else steps.push('之後可以喺 Gemini 繼續追問；想換另一條路線，返嚟切換計劃再撳一次按鈕。');
+        document.getElementById('gemini-handoff-steps').innerHTML = steps.map(x => `<li>${x}</li>`).join('');
+        document.getElementById('gemini-handoff-text').value = geminiHandoffText;
+        modal.classList.remove('hidden');
+        if (mode === 'gen' || mode === 'review') {
+          const box = document.getElementById(`ai-${mode}-paste-box`);
+          if (box) box.open = true;
+        }
+      }
+
+      function closeGeminiHandoff() {
+        const modal = document.getElementById('gemini-handoff');
+        if (modal) modal.classList.add('hidden');
+      }
+
+      function buildGeminiChatPrompt() {
+        const inp = document.getElementById('ai-chat-input');
+        const q = inp ? inp.value.trim() : '';
+        const hist = getChatHistory().filter(m => !m.pending && !m.error).slice(-8);
+        let text = buildAiChatSystem() + '\n\n';
+        if (hist.length) {
+          text += '=== 之前對話 ===\n' + hist.map(m => `${m.role === 'user' ? '我' : '助手'}：${m.text}`).join('\n\n') + '\n\n';
+        }
+        text += '=== 我的問題 ===\n' + (q || '請先幫我概述呢個計劃嘅重點風險、時間安排同具體改善建議。');
+        return text;
+      }
+
+      function buildGeminiGenPrompt() {
+        const promptEl = document.getElementById('ai-gen-prompt');
+        const userDesc = promptEl ? promptEl.value.trim() : '';
+        if (!userDesc) return null;
+        const forcedSunset = (document.getElementById('ai-gen-sunset') || {}).value || 'auto';
+        const seasonHint = forcedSunset === 'auto' ? '' : `\n指定日落季節：${forcedSunset}`;
+        return `${AI_GEN_SYSTEM}\n\n請為以下香港戶外活動建立完整路線計劃：\n${userDesc}${seasonHint}${GEMINI_JSON_TAIL}`;
+      }
+
+      function buildGeminiReviewPrompt() {
+        const note = ((document.getElementById('ai-review-note') || {}).value || '').trim();
+        return `${AI_REVIEW_SYSTEM}\n\n請檢查以下計劃：${note ? `\n使用者補充情況：${note}` : ''}\n\n${buildCurrentPlanContext()}${GEMINI_JSON_TAIL}`;
+      }
+
+      function applyPastedGeminiGen() {
+        const ta = document.getElementById('ai-gen-paste');
+        const raw = ta ? ta.value.trim() : '';
+        const box = document.getElementById('ai-gen-result');
+        if (!raw) { showToast('請先貼上 Gemini 的回覆'); if (ta) ta.focus(); return; }
+        const parsed = extractJsonFromText(raw);
+        if (!parsed) {
+          if (box) box.innerHTML = '<div class="rounded-xl bg-red-950/70 border border-red-500/50 p-3 text-red-200 leading-relaxed">⚠️ 讀唔到 JSON。請喺 Gemini 回覆嘅 JSON 程式碼區塊撳「複製」再貼上（唔好只複製部分內容）。</div>';
+          return;
+        }
+        const forcedSunset = (document.getElementById('ai-gen-sunset') || {}).value || 'auto';
+        const clean = sanitizeGeneratedPlan(parsed, forcedSunset);
+        if (clean.error) {
+          aiLastGenerated = null;
+          if (box) box.innerHTML = `<div class="rounded-xl bg-red-950/70 border border-red-500/50 p-3 text-red-200 leading-relaxed">⚠️ ${escHtml(clean.error)}</div>`;
+          return;
+        }
+        aiLastGenerated = clean;
+        renderAiGenPreview(clean);
+        if (ta) ta.value = '';
+        if (box) box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        showToast('✅ 已讀取 Gemini 生成的計劃，請檢查預覽後按「加入並切換到此計劃」');
+      }
+
+      function applyPastedGeminiReview() {
+        const ta = document.getElementById('ai-review-paste');
+        const raw = ta ? ta.value.trim() : '';
+        if (!raw) { showToast('請先貼上 Gemini 的回覆'); if (ta) ta.focus(); return; }
+        const parsed = extractJsonFromText(raw);
+        renderAiReviewResult(parsed, raw);
+        if (ta) ta.value = '';
+        const box = document.getElementById('ai-review-result');
+        if (box) box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        showToast(parsed ? '✅ 已讀取 Gemini 的分析，可一鍵套用建議' : '已顯示 Gemini 回覆（非 JSON 格式，未能一鍵套用）');
       }
 
       function bindAiEvents() {
@@ -6500,6 +6690,15 @@ JSON 格式：
 
         // Chat events
         on('btn-ai-chat-send', 'click', () => sendAiChat());
+        on('btn-ai-chat-gemini', 'click', () => openInGeminiWeb(buildGeminiChatPrompt(), 'chat'));
+        on('btn-gemini-handoff-close', 'click', closeGeminiHandoff);
+        on('gemini-handoff', 'click', e => { if (e.target.id === 'gemini-handoff') closeGeminiHandoff(); });
+        on('btn-gemini-handoff-copy', 'click', () => {
+          copyPromptText(geminiHandoffText).then(ok => {
+            if (ok) showToast('📋 已再次複製提示詞');
+            else { const t = $('gemini-handoff-text'); if (t) { t.focus(); t.select(); } showToast('請手動複製已選取的文字'); }
+          });
+        });
         on('btn-ai-chat-stop', 'click', () => { if (aiChatAbort) aiChatAbort.abort(); });
         on('btn-ai-chat-clear', 'click', () => {
           if (aiChatAbort) aiChatAbort.abort();
@@ -6535,10 +6734,18 @@ JSON 格式：
           else if (a === 'save') saveEditsToStorage(false);
         });
         on('btn-ai-gen-run', 'click', runAiGeneratePlan);
+        on('btn-ai-gen-gemini', 'click', () => {
+          const prompt = buildGeminiGenPrompt();
+          if (!prompt) { showToast('請先輸入你想生成的路線描述'); if ($('ai-gen-prompt')) $('ai-gen-prompt').focus(); return; }
+          openInGeminiWeb(prompt, 'gen');
+        });
+        on('btn-ai-gen-paste-apply', 'click', applyPastedGeminiGen);
         on('btn-ai-gen-stop', 'click', () => { if (aiGenAbort) aiGenAbort.abort(); });
 
         // Plan Review events
         on('btn-ai-review-run', 'click', runAiReviewPlan);
+        on('btn-ai-review-gemini', 'click', () => openInGeminiWeb(buildGeminiReviewPrompt(), 'review'));
+        on('btn-ai-review-paste-apply', 'click', applyPastedGeminiReview);
         on('btn-ai-review-stop', 'click', () => { if (aiReviewAbort) aiReviewAbort.abort(); });
         on('ai-review-note', 'keydown', e => {
           if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); runAiReviewPlan(); }
